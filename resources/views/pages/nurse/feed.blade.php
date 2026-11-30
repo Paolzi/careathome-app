@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Feed Order Masuk">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <div class="py-8" x-data="nurseFeedApp()"> <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6"> <!-- Flash Status Messages --> @if (session('status'))

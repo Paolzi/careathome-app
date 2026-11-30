@@ -117,47 +117,6 @@ Route::middleware(['auth'])->group(function () {
 // Midtrans Webhook Handler Callback
 Route::post('payments/webhook', [\App\Http\Controllers\Api\PaymentWebhookController::class, 'handleWebhook'])->name('payments.webhook');
 
-Route::get('demo-login/{role}', function (string $role) {
-    if (!app()->environment('local')) {
-        abort(403, 'Akses simulasi instan hanya tersedia pada environment local testing.');
-    }
-
-    if ($role === 'admin') {
-        abort(403, 'Akses simulasi untuk akun Administrator dinonaktifkan demi alasan keamanan data.');
-    }
-
-    $email = match ($role) {
-        'perawat' => 'perawat@careathome.com',
-        'pasien' => 'pasien@careathome.com',
-        default => 'pasien@careathome.com',
-    };
-
-    /** @var User|null $user */
-    $user = User::where('email', $email)->first();
-
-    if ($user) {
-        Auth::login($user);
-        request()->session()->regenerate();
-
-        if ($role === 'perawat') {
-            // Jika sudah verified, langsung ke dashboard kerja
-            $nurseProfile = NurseProfile::where('user_id', $user->id)->first();
-            if ($nurseProfile && $nurseProfile->verification_status === 'verified') {
-                return redirect()->route('perawat.dashboard');
-            }
-            return redirect()->route('perawat.verifikasi');
-        }
-
-        if ($role === 'pasien') {
-            return redirect()->route('pasien.katalog');
-        }
-
-        return redirect()->route('dashboard');
-    }
-
-    return redirect()->route('login')->with('status', 'Silakan jalankan seeder terlebih dahulu.');
-})->name('demo.login');
-
 Route::match(['get', 'post'], 'logout', function (\App\Livewire\Actions\Logout $logout) {
     $logout();
     return redirect('/');

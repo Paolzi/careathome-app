@@ -165,7 +165,6 @@ $services = [
         searchQuery: '',
         bookingModalOpen: false,
         selectedService: null,
-        simulationModalOpen: false,
         services: {{ Js::from($services) }},
 
         openBooking(service) {
@@ -204,10 +203,6 @@ $services = [
                 <a href="#escrow" class="px-3 py-1.5 rounded-xl hover:bg-[#D1EB8F]/60 text-[#46571A] transition">
                     Keamanan &amp; Escrow
                 </a>
-                <button type="button" @click="simulationModalOpen = true"
-                    class="px-3 py-1.5 rounded-xl bg-[#D1EB8F] hover:bg-[#FF9ABC] text-[#46571A] border border-[#46571A]/25 text-xs font-bold transition cursor-pointer">
-                    Simulasi Akun (Demo)
-                </button>
             </nav>
 
             <div class="flex items-center gap-3 shrink-0">
@@ -301,13 +296,6 @@ $services = [
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
                     </svg>
                 </a>
-                <button type="button" @click="simulationModalOpen = true"
-                    class="w-full sm:w-auto px-6 py-4 rounded-xl bg-[#FF9ABC] hover:bg-[#D1EB8F] text-[#46571A] font-extrabold text-sm sm:text-base border border-[#46571A]/30 transition flex items-center justify-center gap-2 cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                    </svg>
-                    <span>Coba Simulasi Akun (Demo)</span>
-                </button>
             </div>
 
             <!-- Stats Bar -->
@@ -688,89 +676,7 @@ $services = [
         </div>
     </section>
 
-    <!-- 6. SIMULASI AKUN DEMO MODAL -->
-    <div x-show="simulationModalOpen" x-cloak
-        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#46571A]/60 backdrop-blur-xs"
-        @keydown.escape.window="simulationModalOpen = false">
-        <div class="bg-[#FFFFFF] rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-xl border border-[#46571A]/30 text-[#46571A] relative space-y-6"
-            @click.away="simulationModalOpen = false">
-            <div class="flex items-center justify-between border-b border-[#46571A]/15 pb-4">
-                <div class="flex items-center gap-2.5">
-                    <span class="w-9 h-9 rounded-xl bg-[#D1EB8F] border border-[#46571A]/25 text-[#46571A] flex items-center justify-center shrink-0">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
-                    </span>
-                    <div>
-                        <h3 class="font-extrabold text-base text-[#46571A]">Simulasi Akun Demo</h3>
-                        <p class="text-xs text-[#46571A]/75">Coba alur pemesanan dan layanan langsung (Pasien &amp; Perawat)</p>
-                    </div>
-                </div>
-                <button @click="simulationModalOpen = false"
-                    class="text-[#46571A]/70 hover:text-[#46571A] p-1 cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
-                </button>
-            </div>
-
-            <div class="space-y-3">
-                <!-- 1. Pasien -->
-                <div class="p-4 rounded-2xl border border-[#46571A]/25 hover:border-[#46571A] bg-[#F9F4EA] transition flex items-center justify-between gap-4">
-                    <div class="space-y-0.5">
-                        <div class="flex items-center gap-2">
-                            <svg class="w-4 h-4 text-[#46571A] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
-                            </svg>
-                            <h4 class="font-extrabold text-sm text-[#46571A]">Peran: Pasien (Patient)</h4>
-                            <span class="text-[10px] bg-[#FF9ABC] text-[#46571A] font-bold px-2 py-0.5 rounded-full">Demo</span>
-                        </div>
-                        <p class="text-xs text-[#46571A]/85">Ahmad Fauzi &bull; <code>pasien@careathome.com</code></p>
-                        <p class="text-[11px] text-[#46571A]/80">Coba: Pesan layanan, simulasi escrow, cek E-Report.</p>
-                    </div>
-                    <a href="{{ route('demo.login', 'pasien') }}"
-                        class="px-4 py-2 rounded-xl bg-[#46571A] hover:bg-[#D1EB8F] text-[#F9F4EA] hover:text-[#46571A] text-xs font-bold shrink-0 transition">
-                        Masuk Pasien
-                    </a>
-                </div>
-
-                <!-- 2. Perawat -->
-                <div class="p-4 rounded-2xl border border-[#46571A]/25 hover:border-[#46571A] bg-[#F9F4EA] transition flex items-center justify-between gap-4">
-                    <div class="space-y-0.5">
-                        <div class="flex items-center gap-2">
-                            <svg class="w-4 h-4 text-[#46571A] shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" />
-                            </svg>
-                            <h4 class="font-extrabold text-sm text-[#46571A]">Peran: Perawat (Nurse)</h4>
-                            <span class="text-[10px] bg-[#FF9ABC] text-[#46571A] font-bold px-2 py-0.5 rounded-full">Demo</span>
-                        </div>
-                        <p class="text-xs text-[#46571A]/85">Ns. Siti Nurhaliza &bull; <code>perawat@careathome.com</code></p>
-                        <p class="text-[11px] text-[#46571A]/80">Coba: Verifikasi STR/SIP, toggle status hadir, E-Report klinis.</p>
-                    </div>
-                    <a href="{{ route('demo.login', 'perawat') }}"
-                        class="px-4 py-2 rounded-xl bg-[#46571A] hover:bg-[#D1EB8F] text-[#F9F4EA] hover:text-[#46571A] text-xs font-bold shrink-0 transition">
-                        Masuk Perawat
-                    </a>
-                </div>
-            </div>
-
-            <div class="p-3 rounded-xl bg-[#D1EB8F]/45 border border-[#46571A]/20 text-[11px] text-[#46571A] leading-relaxed flex items-start gap-2">
-                <svg class="w-4 h-4 shrink-0 mt-0.5 text-[#46571A]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z" />
-                </svg>
-                <span><strong>Catatan Keamanan:</strong> Akun Administrator dilindungi privilese penuh dan tidak disediakan dalam simulasi instan demi menjaga integritas data medis dan keuangan.</span>
-            </div>
-
-            <div class="text-center pt-1">
-                <button @click="simulationModalOpen = false"
-                    class="text-xs text-[#46571A]/80 hover:text-[#46571A] font-semibold underline cursor-pointer">
-                    Tutup Simulasi
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- 7. BOOKING PREVIEW MODAL -->
+    <!-- 6. BOOKING PREVIEW MODAL -->
     <div x-show="bookingModalOpen" x-cloak
         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#46571A]/60 backdrop-blur-xs"
         @keydown.escape.window="bookingModalOpen = false">
@@ -887,12 +793,6 @@ $services = [
                     <p class="text-[11px] text-[#F9F4EA]/85 leading-relaxed">
                         <strong class="text-[#FF9ABC]">Peringatan:</strong> CareAtHome hanya melayani tindakan keperawatan non-kritis dan terencana. Kami <em>tidak melayani</em> kegawatdaruratan (emergency/ICU). Jika darurat, segera hubungi 119 atau IGD terdekat.
                     </p>
-                    <div class="pt-2">
-                        <button @click="simulationModalOpen = true"
-                            class="text-xs text-[#D1EB8F] hover:text-[#FF9ABC] font-bold underline cursor-pointer">
-                            Buka Menu Simulasi Akun Demo &rarr;
-                        </button>
-                    </div>
                 </div>
             </div>
 

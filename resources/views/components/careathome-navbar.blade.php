@@ -64,17 +64,13 @@
                             Pengelolaan Akun
                         </a>
                     @elseif ($isNurse)
-                        <a href="{{ route('dashboard') }}"
-                            class="cah-nav-link px-2.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap {{ request()->routeIs('dashboard') ? 'cah-nav-link-active' : '' }}">
-                            Dashboard
+                        <a href="{{ route('perawat.dashboard') }}"
+                            class="cah-nav-link px-2.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap {{ request()->routeIs('perawat.dashboard') ? 'cah-nav-link-active' : '' }}">
+                            Panel Kerja &amp; Lokasi
                         </a>
                         <a href="{{ route('perawat.feed') }}"
                             class="cah-nav-link px-2.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap {{ request()->routeIs('perawat.feed') ? 'cah-nav-link-active' : '' }}">
                             Feed Order Masuk
-                        </a>
-                        <a href="{{ route('perawat.dashboard') }}"
-                            class="cah-nav-link px-2.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap {{ request()->routeIs('perawat.dashboard') ? 'cah-nav-link-active' : '' }}">
-                            Panel Kerja &amp; Lokasi
                         </a>
                         <a href="{{ route('perawat.finansial') }}"
                             class="cah-nav-link px-2.5 py-2 rounded-xl text-[13px] font-semibold whitespace-nowrap {{ request()->routeIs('perawat.finansial') ? 'cah-nav-link-active' : '' }}">
@@ -550,9 +546,8 @@
                 <a href="{{ route('admin.services.index') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('admin.services*') ? 'cah-nav-link-active' : '' }}">Katalog &amp; Tarif</a>
                 <a href="{{ route('admin.users.index') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('admin.users*') ? 'cah-nav-link-active' : '' }}">Pengelolaan Akun</a>
             @elseif ($isNurse)
-                <a href="{{ route('dashboard') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('dashboard') ? 'cah-nav-link-active' : '' }}">Dashboard</a>
-                <a href="{{ route('perawat.feed') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('perawat.feed') ? 'cah-nav-link-active' : '' }}">Feed Order Masuk</a>
                 <a href="{{ route('perawat.dashboard') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('perawat.dashboard') ? 'cah-nav-link-active' : '' }}">Panel Kerja &amp; Lokasi</a>
+                <a href="{{ route('perawat.feed') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('perawat.feed') ? 'cah-nav-link-active' : '' }}">Feed Order Masuk</a>
                 <a href="{{ route('perawat.finansial') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('perawat.finansial') ? 'cah-nav-link-active' : '' }}">Riwayat Finansial</a>
                 <a href="{{ route('perawat.verifikasi') }}" class="cah-nav-link block px-3 py-2 rounded-xl text-xs font-semibold {{ request()->routeIs('perawat.verifikasi*') ? 'cah-nav-link-active' : '' }}">Verifikasi Dokumen</a>
             @else

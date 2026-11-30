@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Panel Kerja & Lokasi">
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <div class="py-8" x-data="nurseDashboardApp({{ $profile->is_online ? 'true' : 'false' }}, '{{ $profile->verification_status }}', {{ $profile->latitude ?? 'null' }}, {{ $profile->longitude ?? 'null' }})"> <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6"> <!-- Banner Status Legalitas & Notifikasi Verifikasi (Approved / Rejected / Pending) --> @php
