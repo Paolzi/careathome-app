@@ -1,4 +1,4 @@
-<x-admin-layout> <x-slot name="header"> Edit Layanan &amp; Penyesuaian Tarif Medis
+<x-admin-layout title="Edit Layanan & Tarif Medis"> <x-slot name="header"> Edit Layanan &amp; Penyesuaian Tarif Medis
     </x-slot> <div class="max-w-4xl mx-auto space-y-6"> <!-- Form Edit Layanan --> <div class="bg-white rounded-3xl border border-[#78956A]/50 p-6 sm:p-8 shadow-xs space-y-6"> <div class="flex items-center justify-between border-b border-[#78956A]/50 pb-4"> <div> <h3 class="text-base font-bold text-[#46571A]">Perbarui Tindakan Medis: {{ $service->name }}</h3> <p class="text-xs text-[#78956A]">Ubah detail layanan dan sesuaikan tarif jika ada pembaruan plafon resmi.</p> </div> <div class="w-10 h-10 rounded-2xl bg-[#D1EB8F]/45 text-2xl flex items-center justify-center border border-[#78956A]/50"> {{ $service->image_emoji }}
                 </div> </div> <form action="{{ route('admin.services.update', $service->id) }}" method="POST" class="space-y-5"> @csrf
                 @method('PUT')

@@ -1,4 +1,4 @@
-<x-admin-layout>
+<x-admin-layout title="Tambah Layanan Medis Baru">
     <x-slot name="header">
         Tambah Layanan Medis Baru &amp; Plafon Tarif
     </x-slot>

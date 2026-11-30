@@ -1,4 +1,4 @@
-<x-admin-layout>
+<x-admin-layout title="Katalog Layanan & Tarif Medis">
     <x-slot name="header">
         Master Data Katalog Layanan &amp; Tarif Medis
     </x-slot>

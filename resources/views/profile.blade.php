@@ -1,4 +1,4 @@
-<x-app-layout>
+<x-app-layout title="Pengaturan Profil">
     <x-slot name="header">
         <h2 class="font-semibold text-xl text-[#46571A] leading-tight">
             {{ __('Profile') }}

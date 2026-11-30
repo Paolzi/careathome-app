@@ -1,4 +1,4 @@
-<x-admin-layout> <x-slot name="header"> Audit Legalitas Nakes STR &amp; SIP
+<x-admin-layout title="Verifikasi Nakes STR & SIP"> <x-slot name="header"> Audit Legalitas Nakes STR &amp; SIP
     </x-slot> <div class="space-y-6" x-data="{
         selectedNurse: null,
         modalOpen: false,
