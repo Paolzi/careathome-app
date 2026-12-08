@@ -30,9 +30,9 @@ class AdminEscrowMonitoringController extends Controller
         // 2. Total pending payout (dana yang sedang ditahan untuk ditarik)
         $totalPendingPayout = (int) PayoutRequest::where('status', 'pending')->sum('amount');
 
-        // 3. Total pendapatan bersih seumur hidup yang masuk ke sistem (order_income - refund_reversal)
+        // 3. Total pendapatan bersih seumur hidup yang masuk ke sistem (order_income + admin_fee - refund_reversal)
         $grossIncome = (int) WalletTransaction::whereIn('wallet_id', $escrowWalletIds)
-            ->where('type', 'order_income')
+            ->whereIn('type', ['order_income', 'admin_fee'])
             ->selectRaw('COALESCE(SUM(ABS(amount)), 0) as total')
             ->value('total');
         $totalReversals = (int) WalletTransaction::whereIn('wallet_id', $escrowWalletIds)
@@ -42,10 +42,10 @@ class AdminEscrowMonitoringController extends Controller
         $totalLifetimeIncome = max(0, $grossIncome - $totalReversals);
 
         // 4. Rekonsiliasi ledger (menggunakan ABS(amount) agar debit bertanda negatif tidak menjadi penambah):
-        // Mutasi kredit (+): order_income, payout_release, topup, initial_balance
+        // Mutasi kredit (+): order_income, admin_fee, payout_release, topup, initial_balance
         // Mutasi debit  (-): refund_reversal, payout_hold, withdrawal
         $totalCredits = (int) WalletTransaction::whereIn('wallet_id', $escrowWalletIds)
-            ->whereIn('type', ['order_income', 'payout_release', 'topup', 'initial_balance'])
+            ->whereIn('type', ['order_income', 'admin_fee', 'payout_release', 'topup', 'initial_balance'])
             ->selectRaw('COALESCE(SUM(ABS(amount)), 0) as total')
             ->value('total');
         $totalDebits = (int) WalletTransaction::whereIn('wallet_id', $escrowWalletIds)
