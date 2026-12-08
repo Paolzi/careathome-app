@@ -43,10 +43,12 @@
                             @php
                                 $actCheck = $act->canNursePerformAction();
                                 $canActFeed = $actCheck['allowed'] ?? true;
+                                $isActPaid = ($act->payment_status === 'paid');
                             @endphp
-                            <div class="p-4 rounded-2xl border {{ $canActFeed ? 'border-[#78956A]/50 bg-[#D1EB8F]/45' : 'border-[#78956A]/50 bg-[#F9F4EA]' }} space-y-3"> <div class="flex items-center justify-between"> <span class="font-mono text-[10px] font-bold text-[#78956A]">{{ $act->order_number }}</span> <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1EB8F] text-[#78956A]"> {{ $act->status_label }}
-                                    </span> </div> <div> <h5 class="font-bold text-xs text-[#46571A]">{{ $act->serviceCatalog->name ?? 'Layanan Medis' }}</h5> <p class="text-[11px] text-[#78956A]">Pasien: {{ $act->patient_name }} ({{ $act->patient_phone }})</p> <p class="text-[11px] font-semibold text-[#78956A] mt-0.5"> Jadwal: {{ $act->scheduled_date?->format('d M Y') }} • {{ str_contains($act->scheduled_time ?? '', 'WIB') ? $act->scheduled_time : ($act->scheduled_time . ' WIB') }}
-                                    </p> </div> @if (!$canActFeed)
+                            <div class="p-4 rounded-2xl border {{ ($canActFeed && $isActPaid) ? 'border-[#78956A]/50 bg-[#D1EB8F]/45' : 'border-[#78956A]/50 bg-[#F9F4EA]' }} space-y-3"> <div class="flex items-center justify-between gap-2"> <span class="font-mono text-[10px] font-bold text-[#78956A]">{{ $act->order_number }}</span> <div class="flex items-center gap-1.5"> <span class="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold {{ $isActPaid ? 'bg-[#D1EB8F] text-[#46571A]' : 'bg-[#FF9ABC]/40 text-[#46571A]' }}"> {{ $isActPaid ? 'Lunas' : 'Belum Bayar' }} </span> <span class="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1EB8F] text-[#78956A]"> {{ $act->status_label }}
+                                    </span> </div> </div> <div> <h5 class="font-bold text-xs text-[#46571A]">{{ $act->serviceCatalog->name ?? 'Layanan Medis' }}</h5> <p class="text-[11px] text-[#78956A]">Pasien: {{ $act->patient_name }} ({{ $act->patient_phone }})</p> <p class="text-[11px] font-semibold text-[#78956A] mt-0.5"> Jadwal: {{ $act->scheduled_date?->format('d M Y') }} • {{ str_contains($act->scheduled_time ?? '', 'WIB') ? $act->scheduled_time : ($act->scheduled_time . ' WIB') }}
+                                    </p> </div> @if (!$isActPaid)
+                                    <div class="p-2.5 rounded-xl bg-[#FF9ABC]/25 border border-[#FF9ABC] text-[10px] text-[#46571A] font-semibold"> Menunggu pembayaran pasien sebelum perawatan dapat diselesaikan. </div> @endif @if (!$canActFeed)
                                     <div class="p-2.5 rounded-xl bg-[#D1EB8F]/70 border border-[#78956A] text-[10px] text-[#46571A] font-semibold"> {{ $actCheck['message'] }}
                                     </div> @endif
 
@@ -78,7 +80,11 @@
                                         <button type="button"
                                             @if($canActFeed) @click="updateOrderStatus({{ $act->id }}, 'tindakan_berlangsung')" @else disabled @endif
                                             class="w-full py-2 px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 {{ $canActFeed ? 'bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] cursor-pointer' : 'bg-[#D1EB8F]/50 text-[#78956A] cursor-not-allowed opacity-75' }}"> <span> Mulai Perawatan</span> </button> @endif
-                                    <a href="{{ route('perawat.dashboard') }}" class="w-full py-2 px-3 rounded-xl bg-[#78956A] hover:bg-[#78956A] text-[#F9F4EA] font-bold text-xs transition flex items-center justify-center gap-1.5"> <span> Selesai Perawatan &amp; Isi E-Report &rarr;</span> </a> </div> </div> @endforeach
+                                    @if ($isActPaid)
+                                        <a href="{{ route('perawat.dashboard') }}" class="w-full py-2 px-3 rounded-xl bg-[#78956A] hover:bg-[#46571A] text-[#F9F4EA] font-bold text-xs transition flex items-center justify-center gap-1.5"> <span> Selesai Perawatan &amp; Isi E-Report &rarr;</span> </a>
+                                    @else
+                                        <button type="button" disabled class="w-full py-2 px-3 rounded-xl bg-[#D1EB8F]/50 text-[#78956A] font-bold text-xs cursor-not-allowed opacity-75 flex items-center justify-center gap-1.5"> <span> Menunggu Pembayaran Pasien</span> </button>
+                                    @endif </div> </div> @endforeach
                     </div> </div> @endif
 
         </div>

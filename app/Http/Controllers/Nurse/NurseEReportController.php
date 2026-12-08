@@ -32,6 +32,15 @@ class NurseEReportController extends Controller
             abort(403, 'Anda tidak memiliki hak akses untuk pesanan ini.');
         }
 
+        // Cegah akses form E-Report jika pasien belum melunasi pembayaran
+        if (!$order->eReport && $order->payment_status !== 'paid') {
+            $unpaidMsg = 'Pesanan ini belum dibayar oleh pasien. Perawat hanya dapat mengisi E-Report setelah pembayaran pasien lunas.';
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => $unpaidMsg], 422);
+            }
+            return redirect()->route('perawat.dashboard')->with('error', $unpaidMsg);
+        }
+
         $order->load(['patient', 'serviceCatalog', 'eReport.photos']);
 
         if ($request->wantsJson()) {
@@ -63,12 +72,27 @@ class NurseEReportController extends Controller
 
         // Cek jika pesanan sudah selesai atau sudah ada E-Report
         if ($order->eReport) {
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'E-Report untuk pesanan ini sudah pernah diisi sebelumnya.'], 422);
+            }
             return back()->with('error', 'E-Report untuk pesanan ini sudah pernah diisi sebelumnya.');
+        }
+
+        // WAJIB: Pasien harus sudah melunasi pembayaran sebelum perawat dapat menyelesaikan perawatan & mengisi E-Report
+        if ($order->payment_status !== 'paid') {
+            $unpaidMsg = 'Pesanan ini belum dibayar oleh pasien. Perawat hanya dapat mengisi E-Report dan menyelesaikan perawatan setelah pembayaran pasien lunas.';
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => $unpaidMsg], 422);
+            }
+            return back()->with('error', $unpaidMsg);
         }
 
         // Validasi waktu aksi perawat (maksimal 30 menit sebelum jadwal perawatan dimulai dalam WIB)
         $actionCheck = $order->canNursePerformAction();
         if (! $actionCheck['allowed'] && ! $user->hasRole('admin')) {
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => $actionCheck['message']], 422);
+            }
             return back()->with('error', $actionCheck['message']);
         }
 
@@ -127,21 +151,49 @@ class NurseEReportController extends Controller
                     }
                 }
 
-                // 3. Ubah status pesanan secara otomatis menjadi 'selesai'
+                // 3. Ubah status pesanan secara otomatis menjadi 'selesai' (hanya untuk pesanan yang sudah lunas)
                 $order->status = 'selesai';
-                if ($order->payment_status !== 'paid') {
-                    $order->payment_status = 'paid';
-                }
                 $order->save();
 
-                // 4. Automated Settlement Pembagian Pendapatan (Cek agar tidak double credit jika sudah dibayar di muka)
-                $basePrice = (float) ($order->base_price ?: ($order->total_amount * 0.8));
-                $transportFee = (float) ($order->transport_fee ?: 10000);
-                $platformFee = round($basePrice * 0.15); // 15% dari biaya tindakan
-                $nurseEarnings = round(($basePrice * 0.85) + $transportFee); // 85% tindakan + 100% transport
+                // 4. Automated Settlement Pembagian Pendapatan (menggunakan breakdown standar OrderPaymentService, tanpa double credit)
+                $paymentService = app(\App\Services\OrderPaymentService::class);
+                $breakdown = $paymentService->calculateBreakdown($order);
+                $totalAmount = $breakdown['total_amount'];
+                $platformFee = $breakdown['admin_fee'];
+                $nurseEarnings = $breakdown['nurse_earning'];
+                $feePercent = $breakdown['fee_percent'];
+
+                // Pastikan record Payment tercatat lunas agar Dashboard GMV, Komisi, & Hak Perawat selalu sinkron
+                $payment = \App\Models\Payment::firstOrNew(['order_id' => $order->id]);
+                if (!$payment->exists || !in_array($payment->payment_status, ['paid', 'settlement'])) {
+                    $payment->fill([
+                        'order_number' => $order->order_number,
+                        'transaction_id' => $payment->transaction_id ?: ('PAY-' . $order->order_number . '-' . time()),
+                        'gross_amount' => $totalAmount,
+                        'total_amount' => $totalAmount,
+                        'admin_fee' => $platformFee,
+                        'nurse_earning' => $nurseEarnings,
+                        'fee_percent' => $feePercent,
+                        'payment_method' => $payment->payment_method ?: 'direct_payment',
+                        'payment_type' => $payment->payment_type ?: 'direct',
+                        'payment_status' => 'paid',
+                        'status' => 'paid',
+                        'escrow_status' => 'released',
+                        'paid_at' => $payment->paid_at ?: now(),
+                        'settlement_time' => $payment->settlement_time ?: now(),
+                    ]);
+                    $payment->save();
+                } else {
+                    $payment->escrow_status = 'released';
+                    $payment->save();
+                }
 
                 $nurseId = $order->nurse_id ?? $user->id;
-                $wallet = Wallet::getOrCreateForUser($nurseId);
+                $wallet = Wallet::where('user_id', $nurseId)->lockForUpdate()->first();
+                if (!$wallet) {
+                    $wallet = Wallet::create(['user_id' => $nurseId, 'balance' => 0]);
+                    $wallet = Wallet::where('id', $wallet->id)->lockForUpdate()->first();
+                }
                 $nurseWallet = NurseWallet::getOrCreateForNurse($nurseId);
 
                 $alreadyCredited = WalletTransaction::where('order_id', $order->id)
@@ -153,53 +205,65 @@ class NurseEReportController extends Controller
                     ->exists();
 
                 if (!$alreadyCredited) {
-                    // Update Dompet Khusus Perawat (nurse_wallets)
-                    $nurseWallet->balance += (int) $nurseEarnings;
-                    $nurseWallet->save();
-
-                    // Sinkronisasi ke model Wallet universal
-                    $wallet->balance = $nurseWallet->balance;
+                    // Update Dompet Universal & Dompet Khusus Perawat dengan nominal nurseEarnings yang tepat
+                    $wallet->balance += (int) $nurseEarnings;
                     $wallet->save();
 
-                    // Sinkronisasi ke profil perawat
+                    $nurseWallet->balance = $wallet->balance;
+                    $nurseWallet->save();
+
                     $profile = NurseProfile::where('user_id', $nurseId)->first();
                     if ($profile) {
-                        $profile->balance = $nurseWallet->balance;
+                        $profile->balance = $wallet->balance;
                         $profile->save();
                     }
 
-                    // Simpan detail riwayat transaksi ke wallet_transactions
+                    // Catat amount = nurseEarnings (harus sama persis dengan penambahan saldo wallet agar ledger 100% rekonsiliasi)
                     WalletTransaction::create([
                         'wallet_id' => $wallet->id,
                         'nurse_wallet_id' => $nurseWallet->id,
                         'order_id' => $order->id,
+                        'payment_id' => $payment->id,
                         'type' => 'order_income',
-                        'amount' => (int) $order->total_amount,
+                        'amount' => (int) $nurseEarnings,
                         'platform_fee' => (int) $platformFee,
                         'net_amount' => (int) $nurseEarnings,
                         'balance_after' => $wallet->balance,
                         'status' => 'completed',
-                        'description' => "Pendapatan layanan #{$order->order_number} ({$order->serviceCatalog?->name})",
+                        'description' => "Pendapatan perawat (" . (100 - $feePercent) . "% + transport) pesanan #{$order->order_number}",
                     ]);
 
-                    // Kreditkan juga ke dompet Admin jika belum ada
+                    // Kreditkan juga ke dompet Admin jika belum tercatat untuk order ini
                     $adminUser = User::whereHas('roles', fn($q) => $q->where('name', 'admin'))->first();
                     if ($adminUser) {
-                        $adminWallet = Wallet::getOrCreateForUser($adminUser->id);
-                        $adminWallet->balance += (int) $platformFee;
-                        $adminWallet->save();
+                        $adminWallet = Wallet::where('user_id', $adminUser->id)->lockForUpdate()->first();
+                        if (!$adminWallet) {
+                            $adminWallet = Wallet::create(['user_id' => $adminUser->id, 'balance' => 0]);
+                            $adminWallet = Wallet::where('id', $adminWallet->id)->lockForUpdate()->first();
+                        }
 
-                        WalletTransaction::create([
-                            'wallet_id' => $adminWallet->id,
-                            'order_id' => $order->id,
-                            'type' => 'admin_fee',
-                            'amount' => (int) $platformFee,
-                            'platform_fee' => (int) $platformFee,
-                            'net_amount' => (int) $platformFee,
-                            'balance_after' => $adminWallet->balance,
-                            'status' => 'completed',
-                            'description' => "Komisi platform (15%) pesanan #{$order->order_number}",
-                        ]);
+                        $adminAlreadyCredited = WalletTransaction::where('order_id', $order->id)
+                            ->where('wallet_id', $adminWallet->id)
+                            ->whereIn('type', ['order_income', 'admin_fee'])
+                            ->exists();
+
+                        if (!$adminAlreadyCredited) {
+                            $adminWallet->balance += (int) $platformFee;
+                            $adminWallet->save();
+
+                            WalletTransaction::create([
+                                'wallet_id' => $adminWallet->id,
+                                'order_id' => $order->id,
+                                'payment_id' => $payment->id,
+                                'type' => 'order_income',
+                                'amount' => (int) $platformFee,
+                                'platform_fee' => (int) $platformFee,
+                                'net_amount' => (int) $platformFee,
+                                'balance_after' => $adminWallet->balance,
+                                'status' => 'completed',
+                                'description' => "Komisi platform ({$feePercent}%) pesanan #{$order->order_number}",
+                            ]);
+                        }
                     }
                 }
 
