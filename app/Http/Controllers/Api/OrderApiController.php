@@ -262,18 +262,29 @@ class OrderApiController extends Controller
                 ], 422);
             }
 
-            $avail = NurseSchedule::checkAvailability(
-                (int) $selectedNurseId,
-                $bookingType,
-                $validated['scheduled_date'],
-                $validated['scheduled_time']
-            );
+            // Jika pesanan lanjutan dengan tipe 'now', gunakan validasi khusus Pesan Lanjutan (abaikan bentrok order induk sendiri, tapi tetap blokir jika ada pasien lain di jam ini/selanjutnya)
+            if ($parentOrder && $bookingType === 'now') {
+                $followUpNowAvail = NurseSchedule::checkFollowUpNowAvailability((int) $selectedNurseId, $parentOrder);
+                if (! $followUpNowAvail['available']) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => $followUpNowAvail['reason'],
+                    ], 409);
+                }
+            } else {
+                $avail = NurseSchedule::checkAvailability(
+                    (int) $selectedNurseId,
+                    $bookingType,
+                    $validated['scheduled_date'],
+                    $validated['scheduled_time']
+                );
 
-            if (! $avail['available']) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => 'Perawat ' . ($nurse->name ?? '') . ' tidak tersedia pada waktu tersebut (' . $avail['reason'] . '). Silakan pilih jam lain atau perawat lain.',
-                ], 422);
+                if (! $avail['available']) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => 'Perawat ' . ($nurse->name ?? '') . ' tidak tersedia pada waktu tersebut (' . $avail['reason'] . '). Silakan pilih jam lain atau perawat lain.',
+                    ], 422);
+                }
             }
 
             if (isset($validated['distance_km']) && (float) $validated['distance_km'] > 0) {
@@ -350,15 +361,22 @@ class OrderApiController extends Controller
                 $photoPath
             ) {
                 if ($selectedNurseId) {
-                    // Kunci baris NurseProfile untuk serialisasi pengecekan jadwal perawat ini
+                    // Kunci baris NurseProfile untuk serialisasi pengecekan jadwal perawat ini (anti race condition)
                     \App\Models\NurseProfile::where('user_id', $selectedNurseId)->lockForUpdate()->first();
 
-                    $recheck = NurseSchedule::checkAvailability(
-                        (int) $selectedNurseId,
-                        $bookingType,
-                        $validated['scheduled_date'],
-                        $validated['scheduled_time']
-                    );
+                    if ($parentOrder && $bookingType === 'now') {
+                        $lockedParent = Order::where('id', $parentOrder->id)->lockForUpdate()->first();
+                        $recheck = $lockedParent
+                            ? NurseSchedule::checkFollowUpNowAvailability((int) $selectedNurseId, $lockedParent)
+                            : ['available' => false, 'reason' => 'Pesanan induk tidak ditemukan.'];
+                    } else {
+                        $recheck = NurseSchedule::checkAvailability(
+                            (int) $selectedNurseId,
+                            $bookingType,
+                            $validated['scheduled_date'],
+                            $validated['scheduled_time']
+                        );
+                    }
 
                     if (!$recheck['available']) {
                         throw new \DomainException('Slot jam ini baru saja dipesan pasien lain atau tidak tersedia (' . $recheck['reason'] . '). Silakan pilih slot jam kosong berikutnya.');

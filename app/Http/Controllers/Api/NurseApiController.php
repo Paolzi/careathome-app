@@ -369,6 +369,18 @@ class NurseApiController extends Controller
 
         $slotDetails = NurseSchedule::getSlotDetailsForDate($nurseId, $dateStr);
 
+        // Cek apakah Pesan Sekarang (Langsung di Kunjungan Ini) diizinkan untuk parent_order_id terkait
+        $canBookNowFollowUp = false;
+        $bookNowDisabledReason = 'Pilih pesanan aktif hari ini untuk menggunakan Pesan Sekarang.';
+        if ($request->filled('parent_order_id')) {
+            $parentOrder = \App\Models\Order::find((int) $request->query('parent_order_id'));
+            if ($parentOrder) {
+                $nowCheck = NurseSchedule::checkFollowUpNowAvailability($nurseId, $parentOrder);
+                $canBookNowFollowUp = $nowCheck['available'];
+                $bookNowDisabledReason = $nowCheck['reason'];
+            }
+        }
+
         $services = $profile->services()
             ->where('is_active', true)
             ->orderBy('name')
@@ -412,6 +424,9 @@ class NurseApiController extends Controller
                 'specialization' => $profile->specialization ?? 'Perawat Homecare',
                 'date' => $dateStr,
                 'is_today' => $dateStr === $nowWib->toDateString(),
+                'current_wib_clock' => $nowWib->format('H:i') . ' WIB',
+                'can_book_now' => $canBookNowFollowUp,
+                'book_now_reason' => $bookNowDisabledReason,
                 'services' => $services,
                 'slots' => $slotDetails,
                 'available_slots_count' => collect($slotDetails)->where('is_available', true)->count(),

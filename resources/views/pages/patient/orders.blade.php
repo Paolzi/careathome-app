@@ -456,34 +456,86 @@
                         </div>
                     </div>
 
-                    <!-- 2. Pilih Tanggal & Slot Jam Kosong Perawat -->
+                    <!-- 2. Pilih Tipe Waktu: Pesan Sekarang vs Pesan Untuk Nanti -->
                     <div class="space-y-3">
-                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <label class="font-extrabold text-[#46571A] uppercase tracking-wider text-[11px]">2. Pilih Tanggal &amp; Jam Tersedia (WIB) *</label>
-                            <input type="date" x-model="followUpDate" :min="followUpMinDate" @change="fetchFollowUpOptions()"
-                                class="px-3 py-1.5 rounded-xl border border-[#78956A] bg-[#F9F4EA] text-xs font-bold text-[#46571A]" />
+                        <label class="block font-extrabold text-[#46571A] uppercase tracking-wider text-[11px]">2. Pilih Waktu Pelaksanaan (Real-Time WIB) *</label>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <!-- Tombol Pesan Sekarang -->
+                            <button type="button"
+                                :disabled="!followUpCanBookNow"
+                                @click="if (followUpCanBookNow) { followUpBookingType = 'now'; }"
+                                class="p-3 rounded-2xl border-2 text-left transition flex items-start gap-2.5"
+                                :class="!followUpCanBookNow
+                                    ? 'bg-[#F9F4EA] border-[#78956A]/30 text-[#78956A] cursor-not-allowed opacity-70'
+                                    : (followUpBookingType === 'now'
+                                        ? 'bg-[#FF9ABC] border-[#46571A] text-[#46571A] shadow-sm cursor-pointer'
+                                        : 'bg-white border-[#78956A]/50 text-[#46571A] hover:bg-[#D1EB8F]/35 cursor-pointer')">
+                                <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" /></svg>
+                                <div>
+                                    <span class="font-extrabold block text-xs">Pesan Sekarang (Langsung)</span>
+                                    <span x-show="followUpCanBookNow" class="text-[10px] block mt-0.5 leading-snug">
+                                        Langsung dikerjakan sekarang tanpa pilih jam (<span x-text="followUpCurrentWib"></span>) • Gratis Transport Rp 0.
+                                    </span>
+                                    <span x-show="!followUpCanBookNow" class="text-[10px] font-bold block mt-0.5 leading-snug text-[#46571A]">
+                                        Tidak tersedia — gunakan Pesan Untuk Nanti.
+                                    </span>
+                                </div>
+                            </button>
+
+                            <!-- Tombol Pesan Untuk Nanti -->
+                            <button type="button"
+                                @click="followUpBookingType = 'scheduled'"
+                                class="p-3 rounded-2xl border-2 text-left transition flex items-start gap-2.5 cursor-pointer"
+                                :class="followUpBookingType === 'scheduled'
+                                    ? 'bg-[#FF9ABC] border-[#46571A] text-[#46571A] shadow-sm'
+                                    : 'bg-white border-[#78956A]/50 text-[#46571A] hover:bg-[#D1EB8F]/35'">
+                                <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" /></svg>
+                                <div>
+                                    <span class="font-extrabold block text-xs">Pesan Untuk Nanti (Terjadwal)</span>
+                                    <span class="text-[10px] block mt-0.5 leading-snug">
+                                        Pilih tanggal yang sama atau hari lain sesuai slot jam kosong perawat.
+                                    </span>
+                                </div>
+                            </button>
                         </div>
 
-                        <div x-show="followUpSlots.length === 0" class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/40 text-center text-[#78956A]">
-                            Perawat tidak memiliki jadwal praktik aktif pada tanggal ini. Silakan pilih tanggal lain.
+                        <!-- Alasan jika Pesan Sekarang diblokir karena ada pasien lain -->
+                        <div x-show="!followUpCanBookNow && followUpBookNowReason" x-cloak
+                            class="p-3 rounded-2xl bg-[#FF9ABC]/25 border border-[#FF9ABC] text-[11px] text-[#46571A] font-semibold flex items-start gap-2">
+                            <svg class="w-4 h-4 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+                            <span x-text="followUpBookNowReason"></span>
                         </div>
 
-                        <div x-show="followUpSlots.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                            <template x-for="slot in followUpSlots" :key="slot.range">
-                                <button type="button"
-                                    :disabled="!slot.is_available"
-                                    @click="if (slot.is_available) { followUpSelectedSlot = slot.range; }"
-                                    class="p-2.5 rounded-xl border text-center transition"
-                                    :class="!slot.is_available
-                                        ? 'bg-[#F9F4EA] border-[#78956A]/30 text-[#78956A] cursor-not-allowed opacity-60'
-                                        : (followUpSelectedSlot === slot.range
-                                            ? 'bg-[#46571A] border-[#46571A] text-[#F9F4EA] font-extrabold shadow-sm cursor-pointer'
-                                            : 'bg-white border-[#78956A] text-[#46571A] hover:bg-[#D1EB8F]/50 font-bold cursor-pointer')">
-                                    <span class="block font-mono text-xs" x-text="slot.range + ' WIB'"></span>
-                                    <span class="block text-[9px] mt-0.5"
-                                        x-text="slot.is_available ? 'Tersedia' : (slot.reason || 'Sudah Dipesan')"></span>
-                                </button>
-                            </template>
+                        <!-- Pemilih Tanggal & Slot Jam (hanya tampil jika mode Pesan Untuk Nanti) -->
+                        <div x-show="followUpBookingType === 'scheduled'" class="space-y-3 pt-1">
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <span class="font-bold text-[#46571A] text-[11px]">Pilih Tanggal &amp; Slot Jam Tersedia (WIB):</span>
+                                <input type="date" x-model="followUpDate" :min="followUpMinDate" @change="fetchFollowUpOptions()"
+                                    class="px-3 py-1.5 rounded-xl border border-[#78956A] bg-[#F9F4EA] text-xs font-bold text-[#46571A]" />
+                            </div>
+
+                            <div x-show="followUpSlots.length === 0" class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/40 text-center text-[#78956A]">
+                                Perawat tidak memiliki jadwal praktik aktif pada tanggal ini. Silakan pilih tanggal lain.
+                            </div>
+
+                            <div x-show="followUpSlots.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                <template x-for="slot in followUpSlots" :key="slot.range">
+                                    <button type="button"
+                                        :disabled="!slot.is_available"
+                                        @click="if (slot.is_available) { followUpSelectedSlot = slot.range; }"
+                                        class="p-2.5 rounded-xl border text-center transition"
+                                        :class="!slot.is_available
+                                            ? 'bg-[#F9F4EA] border-[#78956A]/30 text-[#78956A] cursor-not-allowed opacity-60'
+                                            : (followUpSelectedSlot === slot.range
+                                                ? 'bg-[#46571A] border-[#46571A] text-[#F9F4EA] font-extrabold shadow-sm cursor-pointer'
+                                                : 'bg-white border-[#78956A] text-[#46571A] hover:bg-[#D1EB8F]/50 font-bold cursor-pointer')">
+                                        <span class="block font-mono text-xs" x-text="slot.range + ' WIB'"></span>
+                                        <span class="block text-[9px] mt-0.5"
+                                            x-text="slot.is_available ? 'Tersedia' : (slot.reason || 'Sudah Dipesan')"></span>
+                                    </button>
+                                </template>
+                            </div>
                         </div>
                     </div>
 
@@ -524,9 +576,9 @@
                     Batal
                 </button>
                 <button type="button" @click="submitFollowUpOrder()"
-                    :disabled="submittingFollowUp || followUpSelectedServices.length === 0 || !followUpSelectedSlot"
+                    :disabled="submittingFollowUp || followUpSelectedServices.length === 0 || (followUpBookingType === 'now' ? !followUpCanBookNow : !followUpSelectedSlot)"
                     class="px-5 py-2.5 rounded-xl bg-[#FF9ABC] hover:bg-[#D1EB8F] text-[#46571A] border border-[#78956A] font-extrabold text-xs shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                    <span x-text="submittingFollowUp ? 'Memproses Pesanan...' : 'Buat Pesanan Lanjutan'"></span>
+                    <span x-text="submittingFollowUp ? 'Memproses Pesanan...' : (followUpBookingType === 'now' ? 'Pesan Sekarang (Lanjutan)' : 'Buat Pesanan Lanjutan')"></span>
                 </button>
             </div>
         </div>
@@ -587,6 +639,10 @@
                 followUpParentOrder: null,
                 loadingFollowUp: false,
                 submittingFollowUp: false,
+                followUpBookingType: 'now',
+                followUpCanBookNow: false,
+                followUpBookNowReason: '',
+                followUpCurrentWib: @json(now('Asia/Jakarta')->format('H:i') . ' WIB'),
                 followUpServices: [],
                 followUpSelectedServices: [],
                 followUpSlots: [],
@@ -604,19 +660,22 @@
                     this.followUpNotes = '';
                     this.followUpError = '';
                     this.followUpSuccess = '';
+                    this.followUpCanBookNow = false;
+                    this.followUpBookNowReason = '';
+                    this.followUpBookingType = 'scheduled';
                     this.followUpDate = this.followUpMinDate;
                     this.followUpModalOpen = true;
-                    this.fetchFollowUpOptions();
+                    this.fetchFollowUpOptions(true);
                 },
 
-                async fetchFollowUpOptions() {
+                async fetchFollowUpOptions(isInitialOpen = false) {
                     if (!this.followUpParentOrder?.nurse_id) return;
                     this.loadingFollowUp = true;
                     this.followUpError = '';
                     this.followUpSelectedSlot = '';
 
                     try {
-                        const url = `/api/v1/nurses/${this.followUpParentOrder.nurse_id}/follow-up-options?date=${encodeURIComponent(this.followUpDate)}`;
+                        const url = `/api/v1/nurses/${this.followUpParentOrder.nurse_id}/follow-up-options?date=${encodeURIComponent(this.followUpDate)}&parent_order_id=${encodeURIComponent(this.followUpParentOrder.id)}`;
                         const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
                         const json = await res.json();
                         if (!res.ok || json.status !== 'success') {
@@ -624,6 +683,16 @@
                         }
                         this.followUpServices = json.data.services || [];
                         this.followUpSlots = json.data.slots || [];
+                        this.followUpCanBookNow = Boolean(json.data.can_book_now);
+                        this.followUpBookNowReason = json.data.book_now_reason || '';
+                        if (json.data.current_wib_clock) {
+                            this.followUpCurrentWib = json.data.current_wib_clock;
+                        }
+                        if (isInitialOpen) {
+                            this.followUpBookingType = this.followUpCanBookNow ? 'now' : 'scheduled';
+                        } else if (!this.followUpCanBookNow && this.followUpBookingType === 'now') {
+                            this.followUpBookingType = 'scheduled';
+                        }
                         const firstAvail = this.followUpSlots.find(s => s.is_available);
                         if (firstAvail) {
                             this.followUpSelectedSlot = firstAvail.range;
@@ -650,7 +719,8 @@
 
                 isFollowUpFreeTransport() {
                     const parentDate = (this.followUpParentOrder?.scheduled_date || '').substring(0, 10);
-                    return parentDate && this.followUpDate === parentDate;
+                    const targetDate = this.followUpBookingType === 'now' ? this.followUpMinDate : this.followUpDate;
+                    return parentDate && targetDate === parentDate;
                 },
 
                 getFollowUpBasePrice() {
@@ -674,7 +744,12 @@
                         this.followUpError = 'Silakan pilih minimal 1 tindakan perawatan.';
                         return;
                     }
-                    if (!this.followUpSelectedSlot) {
+                    if (this.followUpBookingType === 'now' && !this.followUpCanBookNow) {
+                        this.followUpError = this.followUpBookNowReason || 'Pesan Sekarang tidak tersedia karena ada jadwal pasien lain. Silakan pilih Pesan Untuk Nanti.';
+                        this.followUpBookingType = 'scheduled';
+                        return;
+                    }
+                    if (this.followUpBookingType === 'scheduled' && !this.followUpSelectedSlot) {
                         this.followUpError = 'Silakan pilih slot jam kerja perawat yang masih tersedia.';
                         return;
                     }
@@ -690,9 +765,9 @@
                             nurse_id: parent.nurse_id,
                             service_catalog_id: this.followUpSelectedServices[0].id,
                             service_catalog_ids: this.followUpSelectedServices.map(s => s.id),
-                            booking_type: 'scheduled',
-                            scheduled_date: this.followUpDate,
-                            scheduled_time: this.followUpSelectedSlot,
+                            booking_type: this.followUpBookingType,
+                            scheduled_date: this.followUpBookingType === 'now' ? this.followUpMinDate : this.followUpDate,
+                            scheduled_time: this.followUpBookingType === 'now' ? this.followUpCurrentWib : this.followUpSelectedSlot,
                             patient_name: parent.patient_name,
                             patient_phone: parent.patient_phone,
                             address: parent.address,

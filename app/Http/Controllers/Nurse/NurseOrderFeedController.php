@@ -66,8 +66,8 @@ class NurseOrderFeedController extends Controller
             }
 
             // Hitung estimasi komisi bersih perawat: 85% tindakan + 100% transport
-            $basePrice = (float) ($order->base_price ?: ($order->total_amount * 0.8));
-            $transportFee = (float) ($order->transport_fee ?: 10000.0);
+            $basePrice = (float) ($order->base_price ?? ($order->total_amount * 0.8));
+            $transportFee = (float) ($order->transport_fee ?? 10000.0);
             $estimatedEarnings = (int) round(($basePrice * 0.85) + $transportFee);
 
             $order->setAttribute('calculated_distance', $distance);
