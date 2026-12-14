@@ -336,4 +336,86 @@ class NurseApiController extends Controller
     {
         return $this->nearby($request);
     }
+
+    /**
+     * Ambil daftar layanan milik perawat & ketersediaan slot jam kerja (WIB) untuk tanggal tertentu.
+     * Digunakan oleh tombol "Pesan Perawatan Lanjutan" saat perawat sedang bertugas.
+     * Endpoint: GET /api/v1/nurses/{nurseId}/follow-up-options?date=YYYY-MM-DD
+     */
+    public function followUpOptions(Request $request, int $nurseId): JsonResponse
+    {
+        $nurse = \App\Models\User::with(['nurseProfile.services'])->find($nurseId);
+        $profile = $nurse?->nurseProfile;
+
+        if (!$nurse || !$profile || $profile->verification_status !== 'verified' || $nurse->isSuspended()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Perawat tidak ditemukan atau sedang tidak aktif.',
+            ], 404);
+        }
+
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $dateStr = $request->query('date', $nowWib->toDateString());
+        try {
+            $parsedDate = Carbon::parse($dateStr, 'Asia/Jakarta');
+            if ($parsedDate->lt($nowWib->copy()->startOfDay())) {
+                $dateStr = $nowWib->toDateString();
+            } else {
+                $dateStr = $parsedDate->toDateString();
+            }
+        } catch (\Throwable $e) {
+            $dateStr = $nowWib->toDateString();
+        }
+
+        $slotDetails = NurseSchedule::getSlotDetailsForDate($nurseId, $dateStr);
+
+        $services = $profile->services()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(function ($svc) {
+                return [
+                    'id' => $svc->id,
+                    'name' => $svc->name,
+                    'category' => $svc->category,
+                    'price' => (int) $svc->price,
+                    'formatted_price' => 'Rp ' . number_format((int) $svc->price, 0, ',', '.'),
+                    'estimated_duration' => $svc->estimated_duration ?? '60 Menit',
+                    'estimated_duration_minutes' => (int) ($svc->estimated_duration_minutes ?? 60),
+                ];
+            })
+            ->values();
+
+        if ($services->isEmpty()) {
+            $services = \App\Models\ServiceCatalog::where('is_active', true)
+                ->orderBy('name')
+                ->get()
+                ->map(function ($svc) {
+                    return [
+                        'id' => $svc->id,
+                        'name' => $svc->name,
+                        'category' => $svc->category,
+                        'price' => (int) $svc->price,
+                        'formatted_price' => 'Rp ' . number_format((int) $svc->price, 0, ',', '.'),
+                        'estimated_duration' => $svc->estimated_duration ?? '60 Menit',
+                        'estimated_duration_minutes' => (int) ($svc->estimated_duration_minutes ?? 60),
+                    ];
+                })
+                ->values();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'nurse_id' => $nurse->id,
+                'nurse_name' => $nurse->name,
+                'specialization' => $profile->specialization ?? 'Perawat Homecare',
+                'date' => $dateStr,
+                'is_today' => $dateStr === $nowWib->toDateString(),
+                'services' => $services,
+                'slots' => $slotDetails,
+                'available_slots_count' => collect($slotDetails)->where('is_available', true)->count(),
+            ],
+        ]);
+    }
 }

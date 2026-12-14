@@ -88,7 +88,7 @@ class NurseDashboardController extends Controller
         }
 
         // Pesanan Penugasan Perawat (Aktif & Selesai)
-        $assignedOrders = Order::with(['patient', 'serviceCatalog', 'eReport.photos', 'review'])
+        $assignedOrders = Order::with(['patient', 'serviceCatalog', 'orderServices', 'eReport.photos', 'review'])
             ->where('nurse_id', $user->id)
             ->latest()
             ->get();

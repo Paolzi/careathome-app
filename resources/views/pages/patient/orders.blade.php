@@ -22,6 +22,65 @@
         .ping-glow {
             animation: pulseGlow 1.8s ease-in-out infinite;
         }
+
+        /* Print CSS: Pastikan Lembar E-Report Klinis SELALU tercetak tepat 1 halaman A4 */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 8mm;
+            }
+            html, body {
+                height: auto !important;
+                min-height: 0 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                overflow: visible !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            body > *:not(#ereport-print-modal) {
+                display: none !important;
+            }
+            #ereport-print-modal {
+                position: static !important;
+                inset: auto !important;
+                display: block !important;
+                width: 100% !important;
+                height: auto !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: transparent !important;
+                overflow: visible !important;
+                backdrop-filter: none !important;
+            }
+            #ereport-print-card {
+                max-width: 100% !important;
+                max-height: none !important;
+                width: 100% !important;
+                box-shadow: none !important;
+                border: 1px solid #78956A !important;
+                border-radius: 12px !important;
+                overflow: visible !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            #ereport-print-body {
+                overflow: visible !important;
+                max-height: none !important;
+                padding: 14px 16px !important;
+            }
+            #ereport-print-body > * + * {
+                margin-top: 10px !important;
+            }
+            #ereport-print-card img {
+                max-height: 95px !important;
+                object-fit: cover !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
     </style>
 </head>
 <body class="bg-[#F9F4EA] text-[#46571A] font-sans antialiased min-h-screen flex flex-col"
@@ -45,14 +104,14 @@
                         </p> </div> <div class="pt-3"> <a href="{{ route('pasien.katalog') }}" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] text-xs font-bold shadow-md shadow-[#78956A]/25 transition"> <span>Jelajahi Katalog Layanan &amp; Buat Jadwal</span> <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"> <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" /> </svg> </a> </div> </div> @else
                 <!-- DAFTAR KARTU PESANAN AKTIF DENGAN STEPPER --> <div class="grid grid-cols-1 lg:grid-cols-2 gap-6"> @foreach ($activeOrders as $order)
                         @php
-                            // Index Stepper Aktif
+                            // Index Stepper Aktif (7 Tahap Real-Time: Dibuat -> Diterima -> Escrow -> Perjalanan -> Tiba -> Tindakan -> Selesai)
                             $stepIndex = match($order->status) {
                                 'menunggu_konfirmasi' => 1,
-                                'diterima' => 2,
-                                'dalam_perjalanan' => 3,
-                                'tiba' => 4,
-                                'tindakan_berlangsung' => 4,
-                                'selesai' => 5,
+                                'diterima' => ($order->payment_status === 'paid' ? 3 : 2),
+                                'dalam_perjalanan' => 4,
+                                'tiba' => 5,
+                                'tindakan_berlangsung' => 6,
+                                'selesai', 'completed' => 7,
                                 default => 1,
                             };
                             if ($order->payment_status === 'paid' && $stepIndex < 3) {
@@ -62,8 +121,16 @@
                         @endphp
                         <div class="bg-white rounded-3xl border border-[#78956A]/50 shadow-sm hover:shadow-md hover:border-[#78956A] transition-all flex flex-col justify-between overflow-hidden"> <!-- Card Header --> <div class="p-5 border-b border-[#78956A]/50 flex items-center justify-between bg-[#F9F4EA]"> <div class="flex items-center gap-3"> <div class="w-11 h-11 rounded-2xl bg-white border border-[#78956A]/50 flex items-center justify-center text-2xl shadow-xs"> <svg class="w-4 h-4 inline-block shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg> </div> <div> <div class="flex items-center gap-2"> <span class="text-[10px] font-mono font-bold text-[#78956A] uppercase tracking-wider block"> {{ $order->order_number }}
                                             </span> <span class="text-[9px] font-bold px-2 py-0.5 rounded-full {{ $order->payment_status === 'paid' ? 'bg-[#D1EB8F] text-[#46571A]' : 'bg-[#D1EB8F]/70 text-[#46571A]' }}"> {{ $order->payment_status === 'paid' ? ' Escrow Paid' : 'Menunggu Bayar' }}
-                                            </span> </div> <h3 class="text-sm font-bold text-[#46571A] leading-snug"> {{ $order->serviceCatalog->name ?? 'Tindakan Keperawatan' }}
-                                        </h3> </div> </div> <!-- Status Badge --> @php
+                                            </span> @if ($order->parent_order_id)
+                                                <span class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-[#FF9ABC]/35 text-[#46571A] border border-[#FF9ABC]">Perawatan Lanjutan</span>
+                                            @endif </div> <h3 class="text-sm font-bold text-[#46571A] leading-snug"> {{ $order->service_summary }}
+                                        </h3> @if ($order->orderServices && $order->orderServices->count() > 1)
+                                            <div class="flex flex-wrap gap-1 mt-1">
+                                                @foreach ($order->orderServices as $os)
+                                                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#78956A]/40 text-[#46571A] font-semibold">{{ $os->service_name }}</span>
+                                                @endforeach
+                                            </div>
+                                        @endif </div> </div> <!-- Status Badge --> @php
                                     $badgeClasses = match($order->status) {
                                         'menunggu_konfirmasi' => 'bg-[#F9F4EA] text-[#46571A] border-[#78956A]/50',
                                         'diterima' => 'bg-[#D1EB8F]/45 text-[#46571A] border-[#78956A]/50',
@@ -73,13 +140,37 @@
                                         default => 'bg-[#F9F4EA] text-[#46571A] border-[#78956A]/50',
                                     };
                                 @endphp
-                                <span class="text-[11px] font-bold px-3 py-1 rounded-full border {{ $badgeClasses }}"> {{ $order->status_label }}
-                                </span> </div> <!-- VISUAL STATUS STEPPER ORDER --> <div class="p-5 border-b border-[#78956A]/50 bg-white space-y-2"> <div class="flex items-center justify-between text-[11px] font-bold text-[#78956A] mb-1"> <span class="text-[#78956A] uppercase tracking-wider text-[10px]">Alur Tracking Pesanan</span> <span class="text-[#46571A]">Tahap {{ $stepIndex }} dari 5</span> </div> <!-- Stepper Bar --> <div class="grid grid-cols-5 gap-1.5 relative pt-1"> <!-- Step 1: Pesanan Dibuat --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 1 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[10px] block font-semibold truncate {{ $stepIndex >= 1 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Dibuat
-                                        </span> </div> <!-- Step 2: Diterima Nakes --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 2 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[10px] block font-semibold truncate {{ $stepIndex >= 2 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Diterima
-                                        </span> </div> <!-- Step 3: Bayar Escrow --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 3 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[10px] block font-semibold truncate {{ $stepIndex >= 3 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Escrow
-                                        </span> </div> <!-- Step 4: Menuju Lokasi --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 4 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[10px] block font-semibold truncate {{ $stepIndex >= 4 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Perjalanan
-                                        </span> </div> <!-- Step 5: Tindakan Medis --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 5 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[10px] block font-semibold truncate {{ $stepIndex >= 5 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Tindakan
-                                        </span> </div> </div> </div> <!-- Card Body: Schedule, Location & Assigned Nurse --> <div class="p-5 space-y-3.5 text-xs"> <div class="grid grid-cols-2 gap-2 p-3 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50"> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Jadwal Kunjungan (WIB)</span> <span class="font-bold text-[#46571A]">{{ $order->scheduled_date->format('d M Y') }}</span> <span class="text-[11px] text-[#46571A] font-semibold block">{{ str_contains(strtoupper($order->scheduled_time), 'WIB') ? $order->scheduled_time : $order->scheduled_time . ' WIB' }}</span> </div> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Penerima Layanan</span> <span class="font-semibold text-[#46571A] block truncate">{{ $order->patient_name }}</span> <span class="text-[11px] text-[#78956A] block">{{ $order->patient_phone }}</span> </div> </div>
+                                <span class="inline-flex items-center justify-center whitespace-nowrap shrink-0 text-[11px] font-bold px-3 py-1 rounded-full border {{ $badgeClasses }}"> {{ $order->status_label }}
+                                </span> </div> <!-- VISUAL STATUS STEPPER ORDER (7 TAHAP) --> <div class="p-5 border-b border-[#78956A]/50 bg-white space-y-2"> <div class="flex items-center justify-between text-[11px] font-bold text-[#78956A] mb-1"> <span class="text-[#78956A] uppercase tracking-wider text-[10px]">Alur Tracking Pesanan</span> <span class="text-[#46571A]">Tahap {{ $stepIndex }} dari 7</span> </div> <!-- Stepper Bar --> <div class="grid grid-cols-7 gap-1 relative pt-1"> <!-- Step 1: Dibuat --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 1 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $stepIndex >= 1 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Dibuat
+                                        </span> </div> <!-- Step 2: Diterima --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 2 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $stepIndex >= 2 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Diterima
+                                        </span> </div> <!-- Step 3: Escrow --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $order->payment_status === 'paid' ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $order->payment_status === 'paid' ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Escrow
+                                        </span> </div> <!-- Step 4: Perjalanan --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 4 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $stepIndex >= 4 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Perjalanan
+                                        </span> </div> <!-- Step 5: Tiba --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 5 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $stepIndex >= 5 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Tiba
+                                        </span> </div> <!-- Step 6: Tindakan --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 6 ? 'bg-[#FF9ABC]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $stepIndex >= 6 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Tindakan
+                                        </span> </div> <!-- Step 7: Selesai --> <div class="text-center space-y-1"> <div class="w-full h-1.5 rounded-full transition-colors {{ $stepIndex >= 7 ? 'bg-[#46571A]' : 'bg-[#D1EB8F]/50' }}"></div> <span class="text-[9px] sm:text-[10px] block font-semibold truncate {{ $stepIndex >= 7 ? 'text-[#46571A] font-bold' : 'text-[#78956A]' }}"> Selesai
+                                        </span> </div> </div> @if ($order->payment_status !== 'paid' && in_array($order->status, ['dalam_perjalanan', 'tiba', 'tindakan_berlangsung']))
+                                    <div class="mt-3 p-3.5 rounded-2xl bg-[#FF9ABC]/25 border border-[#FF9ABC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-[#46571A]">
+                                        <div class="flex items-start gap-2">
+                                            <svg class="w-4 h-4 shrink-0 mt-0.5 text-[#46571A]" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" /></svg>
+                                            <div>
+                                                <strong class="font-extrabold block">Peringatan: Pembayaran Escrow Belum Lunas!</strong>
+                                                <span class="text-[11px] leading-snug block mt-0.5">
+                                                    @if ($order->status === 'dalam_perjalanan')
+                                                        Perawat sedang dalam perjalanan menuju lokasi Anda, namun tagihan belum dibayar. Segera lunasi pembayaran agar proses perawatan berjalan lancar.
+                                                    @elseif ($order->status === 'tiba')
+                                                        Perawat sudah tiba di lokasi Anda, namun pembayaran Escrow belum lunas. Mohon segera selesaikan pembayaran sekarang.
+                                                    @else
+                                                        Tindakan medis sedang berlangsung, namun pembayaran belum lunas. Perawat tidak dapat menyelesaikan pesanan &amp; menerbitkan E-Report sebelum pembayaran Anda lunas.
+                                                    @endif
+                                                </span>
+                                            </div>
+                                        </div>
+                                        <button type="button" @click="directPayOrder(@js($order))"
+                                            class="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-3.5 py-2 rounded-xl bg-[#FF9ABC] hover:bg-[#46571A] text-[#46571A] hover:text-[#F9F4EA] font-extrabold text-[11px] shadow-xs transition cursor-pointer">
+                                            Bayar Sekarang
+                                        </button>
+                                    </div>
+                                @endif </div> <!-- Card Body: Schedule, Location & Assigned Nurse --> <div class="p-5 space-y-3.5 text-xs"> <div class="grid grid-cols-2 gap-2 p-3 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50"> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Jadwal Kunjungan (WIB)</span> <span class="font-bold text-[#46571A]">{{ $order->scheduled_date->format('d M Y') }}</span> <span class="text-[11px] text-[#46571A] font-semibold block">{{ str_contains(strtoupper($order->scheduled_time), 'WIB') ? $order->scheduled_time : $order->scheduled_time . ' WIB' }}</span> </div> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Penerima Layanan</span> <span class="font-semibold text-[#46571A] block truncate">{{ $order->patient_name }}</span> <span class="text-[11px] text-[#78956A] block">{{ $order->patient_phone }}</span> </div> </div>
                             <!-- Estimasi Waktu Kedatangan Perawat (ETA) -->
                             <div class="p-3 rounded-2xl border flex items-center justify-between gap-3 {{ $etaSummary['state'] === 'on_the_way' ? 'bg-[#FF9ABC]/25 border-[#FF9ABC]' : ($etaSummary['state'] === 'arrived' ? 'bg-[#D1EB8F] border-[#78956A]' : 'bg-[#D1EB8F]/45 border-[#78956A]/50') }}">
                                 <div class="flex items-center gap-2.5">
@@ -119,9 +210,12 @@
                                         </div> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Mitra Nakes Bertugas</span> <span class="font-bold text-[#46571A] block">{{ $order->nurse->name ?? 'Mencari Perawat Terdekat...' }}</span> </div> </div> <span class="text-[10px] font-bold text-[#46571A] bg-[#D1EB8F] px-2 py-0.5 rounded-full border border-[#78956A]/50"> STR &amp; SIP Kemenkes
                                     </span> </div> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Alamat Kunjungan</span> <p class="text-[#46571A] line-clamp-2 mt-0.5 leading-relaxed">{{ $order->address }}</p> <span class="text-[11px] text-[#78956A] font-medium mt-1 block"> Jarak rute jalan raya: <strong class="text-[#46571A]">{{ $order->distance_km }} km</strong> (OSRM Live Routing)
                                     </span> </div> </div> <!-- Card Footer: Total Amount & Action Buttons --> <div class="p-5 bg-[#F9F4EA] border-t border-[#78956A]/50 flex flex-wrap items-center justify-between gap-3"> <div> <span class="text-[10px] uppercase font-bold text-[#78956A] block">Total Tagihan (Escrow)</span> <span class="text-base font-extrabold text-[#46571A]"> Rp {{ number_format($order->total_amount, 0, ',', '.') }}
-                                    </span> </div> <div class="flex items-center gap-2"> <!-- Detail & Tracking Button --> <button type="button"
+                                    </span> </div> <div class="flex flex-wrap items-center gap-2"> <!-- Detail & Tracking Button --> <button type="button"
                                         @click="openTrackingModal(@js($order))"
-                                        class="px-3.5 py-2 rounded-xl bg-white hover:bg-[#F9F4EA] text-[#46571A] border border-[#78956A]/50 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"> <span> Detail &amp; Tracking</span> </button> @if ($order->payment_status !== 'paid')
+                                        class="px-3.5 py-2 rounded-xl bg-white hover:bg-[#F9F4EA] text-[#46571A] border border-[#78956A]/50 text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"> <span> Detail &amp; Tracking</span> </button> @if ($order->nurse_id && in_array($order->status, ['diterima', 'dalam_perjalanan', 'tiba', 'tindakan_berlangsung']))
+                                        <button type="button"
+                                            @click="openFollowUpModal(@js($order))"
+                                            class="px-3.5 py-2 rounded-xl bg-[#D1EB8F] hover:bg-[#78956A] text-[#46571A] hover:text-[#F9F4EA] border border-[#78956A] text-xs font-bold transition flex items-center gap-1.5 shadow-2xs cursor-pointer"> <span>+ Pesan Lanjutan</span> </button> @endif @if ($order->payment_status !== 'paid')
                                         <button type="button"
                                             @click="directPayOrder(@js($order))"
                                             class="px-4 py-2 rounded-xl bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] text-xs font-bold shadow-sm shadow-[#78956A]/25 transition flex items-center gap-1.5 cursor-pointer"> <span> Bayar Sekarang</span> </button> @endif
@@ -179,7 +273,10 @@
                                 class="px-2.5 py-1 rounded-lg bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] font-bold text-[10px] shadow-xs transition flex items-center gap-1 cursor-pointer"
                                 :disabled="isTrackingAnimating"> <span x-show="!isTrackingAnimating">▶ Simulasikan Perjalanan</span> <span x-show="isTrackingAnimating" class="animate-pulse"> Nakes Melaju...</span> </button> </div> </div> <!-- Map Container --> <div id="tracking-map" class="h-64 sm:h-72 w-full rounded-2xl border border-[#78956A]/50 shadow-inner z-0"></div> <!-- Live Metrics Strip --> <div class="grid grid-cols-3 gap-2 mt-2 p-2.5 rounded-xl bg-[#F9F4EA] border border-[#78956A]/50 text-center"> <div> <span class="text-[9px] text-[#78956A] block font-semibold">JARAK KE LOKASI</span> <span class="text-xs font-bold text-[#46571A]" x-text="(liveDistanceKm !== null ? liveDistanceKm : (selectedOrder?.distance_km || '2.8')) + ' km'"></span> </div> <div> <span class="text-[9px] text-[#78956A] block font-semibold">STATUS PERJALANAN</span> <span class="text-xs font-bold text-[#46571A]" x-text="liveStatusText || (selectedOrder?.status_label || 'Siap Berangkat')"></span> </div> <div> <span class="text-[9px] text-[#78956A] block font-semibold">MITRA PENANGGUNG JAWAB</span> <span class="text-xs font-bold text-[#46571A]" x-text="selectedOrder?.nurse?.name || 'Ns. Dinda'"></span> </div> </div> </div> <!-- 2. Stepper Status Timeline --> <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 space-y-3"> <span class="font-bold text-[#46571A] block text-xs">Timeline Status Pemesanan</span> <div class="space-y-3 relative pl-4 border-l-2 border-[#78956A]"> <div class="relative"> <span class="absolute -left-[21px] top-0.5 w-3 h-3 rounded-full bg-[#FF9ABC] border-2 border-white"></span> <span class="font-bold text-[#46571A] block">1. Pesanan Dikonfirmasi Pasien</span> <span class="text-[#78956A] text-[11px] block">Jadwal: <strong x-text="selectedOrder?.scheduled_date + ' (' + selectedOrder?.scheduled_time + ')'"></strong></span> </div> <div class="relative"> <span class="absolute -left-[21px] top-0.5 w-3 h-3 rounded-full"
                                 :class="selectedOrder?.payment_status === 'paid' ? 'bg-[#FF9ABC] border-2 border-white' : 'bg-[#78956A]/30'"></span> <span class="font-bold text-[#46571A] block">2. Pembayaran Rekening Penampung (Escrow)</span> <span class="text-[#78956A] text-[11px] block" x-text="selectedOrder?.payment_status === 'paid' ? 'Dana lunas & terkunci aman di rekening escrow' : 'Menunggu pembayaran non-tunai pasien'"></span> </div> <div class="relative"> <span class="absolute -left-[21px] top-0.5 w-3 h-3 rounded-full"
-                                :class="['dalam_perjalanan', 'tiba', 'tindakan_berlangsung', 'selesai'].includes(selectedOrder?.status) ? 'bg-[#FF9ABC] border-2 border-white animate-ping' : 'bg-[#78956A]/30'"></span> <span class="font-bold text-[#46571A] block">3. Perawat Menuju Lokasi &amp; Tindakan Medis</span> <span class="text-[#78956A] text-[11px] block" x-text="'Status saat ini: ' + (selectedOrder?.status_label || '-')"></span> </div> </div> </div> <!-- 3. Profil Mitra Nakes & Info Pasien --> <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"> <div class="p-4 rounded-2xl bg-[#D1EB8F]/45 border border-[#78956A]/50 space-y-2"> <span class="text-[10px] font-bold uppercase text-[#46571A] block">Mitra Nakes Penanggung Jawab</span> <div class="flex items-center gap-3"> <div class="w-10 h-10 rounded-xl bg-[#FF9ABC] text-[#46571A] font-extrabold flex items-center justify-center text-sm shadow-sm"> <span x-text="(selectedOrder?.nurse?.name || 'N').substring(0, 1)"></span> </div> <div> <h4 class="font-bold text-[#46571A]" x-text="selectedOrder?.nurse?.name || 'Ns. Siti Nurhaliza, S.Kep'"></h4> <span class="text-[10px] text-[#46571A] font-semibold block">STR &amp; SIP Aktif Kemenkes RI</span> </div> </div> <div class="flex items-center justify-between pt-2 border-t border-[#78956A]/50 text-[11px]"> <span class="inline-flex items-center gap-1"><svg class="w-3.5 h-3.5 text-[#46571A]" fill="currentColor" viewBox="0 0 24 24"><path d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" /></svg> Rating: 4.9 (120+ Kunjungan)</span> <a :href="'https://wa.me/6281234567890?text=Halo%20Nakes%20CareAtHome%2C%20terkait%20pesanan%20' + (selectedOrder?.order_number || '')"
+                                :class="['dalam_perjalanan', 'tiba', 'tindakan_berlangsung', 'selesai', 'completed'].includes(selectedOrder?.status) ? 'bg-[#FF9ABC] border-2 border-white' : 'bg-[#78956A]/30'"></span> <span class="font-bold text-[#46571A] block">3. Perawat Dalam Perjalanan ke Lokasi</span> <span class="text-[#78956A] text-[11px] block" x-text="['dalam_perjalanan', 'tiba', 'tindakan_berlangsung', 'selesai', 'completed'].includes(selectedOrder?.status) ? 'Perawat sedang / telah berangkat menuju alamat Anda' : 'Menunggu perawat memulai perjalanan'"></span> </div> <div class="relative"> <span class="absolute -left-[21px] top-0.5 w-3 h-3 rounded-full"
+                                :class="['tiba', 'tindakan_berlangsung', 'selesai', 'completed'].includes(selectedOrder?.status) ? 'bg-[#FF9ABC] border-2 border-white' : 'bg-[#78956A]/30'"></span> <span class="font-bold text-[#46571A] block">4. Perawat Tiba di Lokasi Pasien</span> <span class="text-[#78956A] text-[11px] block" x-text="['tiba', 'tindakan_berlangsung', 'selesai', 'completed'].includes(selectedOrder?.status) ? 'Perawat sudah tiba di alamat kunjungan Anda' : 'Menunggu perawat tiba di lokasi'"></span> </div> <div class="relative"> <span class="absolute -left-[21px] top-0.5 w-3 h-3 rounded-full"
+                                :class="['tindakan_berlangsung', 'selesai', 'completed'].includes(selectedOrder?.status) ? 'bg-[#FF9ABC] border-2 border-white' : 'bg-[#78956A]/30'"></span> <span class="font-bold text-[#46571A] block">5. Tindakan Medis Berlangsung</span> <span class="text-[#78956A] text-[11px] block" x-text="selectedOrder?.status === 'tindakan_berlangsung' ? 'Perawat sedang melakukan tindakan keperawatan' : (['selesai', 'completed'].includes(selectedOrder?.status) ? 'Tindakan medis telah dilaksanakan' : 'Menunggu tindakan medis dimulai')"></span> </div> <div class="relative"> <span class="absolute -left-[21px] top-0.5 w-3 h-3 rounded-full"
+                                :class="['selesai', 'completed'].includes(selectedOrder?.status) ? 'bg-[#46571A] border-2 border-white' : 'bg-[#78956A]/30'"></span> <span class="font-bold text-[#46571A] block">6. Perawatan Selesai &amp; E-Report Terbit</span> <span class="text-[#78956A] text-[11px] block" x-text="['selesai', 'completed'].includes(selectedOrder?.status) ? 'Perawatan selesai dan E-Report klinis telah tersedia' : 'Perawat akan mengisi E-Report setelah tindakan selesai'"></span> </div> </div> </div> <!-- 3. Profil Mitra Nakes & Info Pasien --> <div class="grid grid-cols-1 sm:grid-cols-2 gap-3"> <div class="p-4 rounded-2xl bg-[#D1EB8F]/45 border border-[#78956A]/50 space-y-2"> <span class="text-[10px] font-bold uppercase text-[#46571A] block">Mitra Nakes Penanggung Jawab</span> <div class="flex items-center gap-3"> <div class="w-10 h-10 rounded-xl bg-[#FF9ABC] text-[#46571A] font-extrabold flex items-center justify-center text-sm shadow-sm"> <span x-text="(selectedOrder?.nurse?.name || 'N').substring(0, 1)"></span> </div> <div> <h4 class="font-bold text-[#46571A]" x-text="selectedOrder?.nurse?.name || 'Ns. Siti Nurhaliza, S.Kep'"></h4> <span class="text-[10px] text-[#46571A] font-semibold block">STR &amp; SIP Aktif Kemenkes RI</span> </div> </div> <div class="flex items-center justify-between pt-2 border-t border-[#78956A]/50 text-[11px]"> <span class="inline-flex items-center gap-1"><svg class="w-3.5 h-3.5 text-[#46571A]" fill="currentColor" viewBox="0 0 24 24"><path d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.007 5.404.433c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.433 2.082-5.006z" /></svg> Rating: 4.9 (120+ Kunjungan)</span> <a :href="'https://wa.me/6281234567890?text=Halo%20Nakes%20CareAtHome%2C%20terkait%20pesanan%20' + (selectedOrder?.order_number || '')"
                                 target="_blank"
                                 class="text-[#46571A] font-bold hover:underline"> Chat Nakes
                             </a> </div> </div> <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 space-y-1.5"> <span class="text-[10px] font-bold uppercase text-[#78956A] block">Penerima &amp; Lokasi Tindakan</span> <p class="font-bold text-[#46571A]" x-text="selectedOrder?.patient_name"></p> <p class="text-[#46571A]/85" x-text="selectedOrder?.patient_phone"></p> <p class="text-[#78956A] text-[11px] line-clamp-2" x-text="selectedOrder?.address"></p> </div> </div> <!-- 4. Rincian Biaya --> <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 space-y-2"> <span class="font-bold text-[#46571A] block text-xs">Rincian Plafon Tarif &amp; Escrow</span> <div class="space-y-1 text-[#46571A]/85"> <div class="flex justify-between"> <span>Tarif Layanan Medis Terstandar:</span> <span class="font-semibold text-[#46571A]" x-text="'Rp ' + Number(selectedOrder?.base_price || 0).toLocaleString('id-ID')"></span> </div> <div class="flex justify-between"> <span>Biaya Transportasi GPS (<span x-text="(selectedOrder?.distance_km || 0) + ' km'"></span>):</span> <span class="font-semibold text-[#46571A]" x-text="'Rp ' + Number(selectedOrder?.transport_fee || 0).toLocaleString('id-ID')"></span> </div> <div class="flex justify-between"> <span>Biaya Layanan Aplikasi (Flat):</span> <span class="font-semibold text-[#46571A]">Rp 5.000</span> </div> <div class="flex justify-between pt-2 border-t border-[#78956A]/50 text-sm font-black text-[#46571A]"> <span>Total Pembayaran Escrow:</span> <span x-text="'Rp ' + Number(selectedOrder?.total_amount || 0).toLocaleString('id-ID')"></span> </div> </div> </div> </div> <!-- Modal Footer --> <div class="p-4 bg-[#F9F4EA] border-t border-[#78956A]/50 flex items-center justify-between gap-3 shrink-0"> <template x-if="['menunggu_konfirmasi', 'diterima'].includes(selectedOrder?.status)"> <button type="button" @click="trackingModalOpen = false; openCancelModal(selectedOrder)"
@@ -237,20 +334,20 @@
                         </span> </div> </div> <!-- Pesan Notifikasi Sukses / Error --> <template x-if="paymentSuccessMsg"> <div class="p-3 rounded-xl bg-[#D1EB8F] text-[#46571A] text-xs font-semibold flex items-center gap-2" x-text="paymentSuccessMsg"></div> </template> <template x-if="paymentErrorMsg"> <div class="p-3 rounded-xl bg-[#FF9ABC]/40 text-[#46571A] text-xs font-semibold" x-text="paymentErrorMsg"></div> </template> </div> <!-- Modal Footer --> <div class="p-4 bg-[#F9F4EA] border-t border-[#78956A]/50 flex flex-wrap items-center justify-between gap-2.5"> <button type="button" @click="paymentModalOpen = false" :disabled="processingPayment"
                     class="px-4 py-2 rounded-xl border border-[#78956A]/50 bg-white hover:bg-[#F9F4EA] text-xs font-bold text-[#46571A] transition"> Tutup
                 </button> <div class="flex items-center gap-2 ml-auto"> <!-- Tombol Konfirmasi Bayar Langsung --> <button type="button" @click="submitPayment()" :disabled="processingPayment"
-                        class="px-5 py-2 rounded-xl bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] text-xs font-bold shadow-md shadow-[#78956A]/25 transition flex items-center gap-2"> <span x-show="processingPayment" class="animate-spin text-sm"><svg class="w-4 h-4 inline-block shrink-0 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></span> <span x-text="processingPayment ? 'Memproses Pembayaran...' : 'Bayar Sekarang'"></span> </button> </div> </div> </div> </div> <!-- ============================================================= --> <!-- 8.5 MODAL LEMBAR E-REPORT DIGITAL REKAM MEDIS PASIEN (KF-11)   --> <!-- ============================================================= --> <div x-show="ereportModalOpen" x-cloak
+                        class="px-5 py-2 rounded-xl bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] text-xs font-bold shadow-md shadow-[#78956A]/25 transition flex items-center gap-2"> <span x-show="processingPayment" class="animate-spin text-sm"><svg class="w-4 h-4 inline-block shrink-0 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></span> <span x-text="processingPayment ? 'Memproses Pembayaran...' : 'Bayar Sekarang'"></span> </button> </div> </div> </div> </div> <!-- ============================================================= --> <!-- 8.5 MODAL LEMBAR E-REPORT DIGITAL REKAM MEDIS PASIEN (KF-11)   --> <!-- ============================================================= --> <div id="ereport-print-modal" x-show="ereportModalOpen" x-cloak
         class="fixed inset-0 z-50 overflow-y-auto bg-[#46571A]/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
         x-transition:enter="ease-out duration-200"
         x-transition:enter-start="opacity-0"
         x-transition:enter-end="opacity-100"
         x-transition:leave="ease-in duration-150"
         x-transition:leave-start="opacity-100"
-        x-transition:leave-end="opacity-0"> <div @click.away="ereportModalOpen = false"
+        x-transition:leave-end="opacity-0"> <div id="ereport-print-card" @click.away="ereportModalOpen = false"
             class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-[#78956A]/50 overflow-hidden text-[#46571A] max-h-[92vh] flex flex-col"
             x-transition:enter="ease-out duration-200"
             x-transition:enter-start="opacity-0 scale-95"
-            x-transition:enter-end="opacity-100 scale-100"> <!-- Header E-Report Bergaya Health Card Medis --> <div class="px-6 py-5 bg-[#78956A] text-[#F9F4EA] flex items-center justify-between shrink-0"> <div class="flex items-center gap-3"> <div class="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-2xl border border-white/20"> </div> <div> <div class="flex items-center gap-2"> <span class="text-[10px] uppercase tracking-wider font-extrabold text-[#D1EB8F]">Rekam Medis Asuhan Keperawatan</span> <span class="px-2 py-0.2 rounded-full text-[9px] font-bold bg-white/20 text-white border border-white/20">Terverifikasi</span> </div> <h3 class="text-base font-extrabold tracking-tight">Lembar E-Report Klinis Pasien</h3> </div> </div> <div class="flex items-center gap-2"> <button type="button" @click="window.print()" title="Cetak Lembar Medis"
+            x-transition:enter-end="opacity-100 scale-100"> <!-- Header E-Report Bergaya Health Card Medis --> <div class="px-6 py-4 bg-[#78956A] text-[#F9F4EA] flex items-center justify-between shrink-0"> <div class="flex items-center gap-3"> <div class="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center text-2xl border border-white/20"> </div> <div> <div class="flex items-center gap-2"> <span class="text-[10px] uppercase tracking-wider font-extrabold text-[#D1EB8F]">Rekam Medis Asuhan Keperawatan</span> <span class="px-2 py-0.2 rounded-full text-[9px] font-bold bg-white/20 text-white border border-white/20">Terverifikasi</span> </div> <h3 class="text-base font-extrabold tracking-tight">Lembar E-Report Klinis Pasien</h3> </div> </div> <div class="flex items-center gap-2 no-print"> <button type="button" @click="window.print()" title="Cetak Lembar Medis"
                         class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition text-xs flex items-center gap-1 cursor-pointer"> <span></span> <span class="hidden sm:inline text-[11px] font-bold">Cetak</span> </button> <button type="button" @click="ereportModalOpen = false"
-                        class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition text-xs"> </button> </div> </div> <!-- Loading State --> <div x-show="loadingEReport" class="p-12 text-center text-xs text-[#78956A] space-y-3"> <span class="animate-spin text-3xl inline-block"><svg class="w-4 h-4 inline-block shrink-0 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></span> <p class="font-bold">Memuat data rekam medis digital...</p> </div> <!-- Content Rekam Medis (Scrollable) --> <div x-show="!loadingEReport && reportData" class="overflow-y-auto grow p-6 space-y-6 text-xs"> <!-- KOP IDENTITAS REKAM MEDIS --> <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"> <div class="space-y-1"> <span class="text-[10px] uppercase font-bold text-[#78956A] tracking-wider">Layanan Medis:</span> <h4 class="text-sm font-black text-[#46571A]" x-text="reportData?.service_name"></h4> <p class="text-[11px] text-[#46571A]/85">Pasien: <strong x-text="reportData?.patient_name"></strong></p> </div> <div class="space-y-1 sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-[#78956A]/50"> <span class="text-[10px] uppercase font-bold text-[#78956A] tracking-wider">Perawat Pengampu:</span> <h5 class="text-xs font-extrabold text-[#46571A]" x-text="reportData?.nurse_name"></h5> <p class="text-[10px] text-[#78956A]" x-text="'Diterbitkan: ' + reportData?.created_at"></p> </div> </div> <!-- 5 METRIC STAT CARDS TANDA-TANDA VITAL (TTV) --> <div class="space-y-2"> <div class="flex items-center justify-between"> <span class="text-xs font-bold text-[#46571A] uppercase tracking-wider flex items-center gap-1.5"> <span><svg class="w-4 h-4 inline-block shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg></span> <span>Pemeriksaan Tanda-Tanda Vital (TTV)</span> </span> <span class="text-[10px] text-[#78956A]">Pemeriksaan Fisik Terstandar</span> </div> <div class="grid grid-cols-2 sm:grid-cols-3 gap-3"> <!-- Tekanan Darah --> <div class="p-3.5 rounded-2xl border bg-white shadow-2xs space-y-1.5"> <span class="text-[10px] font-bold text-[#78956A] uppercase tracking-wider block">Tekanan Darah</span> <div class="flex items-baseline gap-1"> <span class="text-xl font-black text-[#46571A]" x-text="reportData?.vital_signs?.blood_pressure?.value"></span> <span class="text-[10px] font-bold text-[#78956A]" x-text="reportData?.vital_signs?.blood_pressure?.unit"></span> </div> <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                        class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition text-xs"> </button> </div> </div> <!-- Loading State --> <div x-show="loadingEReport" class="p-12 text-center text-xs text-[#78956A] space-y-3 no-print"> <span class="animate-spin text-3xl inline-block"><svg class="w-4 h-4 inline-block shrink-0 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg></span> <p class="font-bold">Memuat data rekam medis digital...</p> </div> <!-- Content Rekam Medis (Scrollable) --> <div id="ereport-print-body" x-show="!loadingEReport && reportData" class="overflow-y-auto grow p-6 space-y-6 text-xs"> <!-- KOP IDENTITAS REKAM MEDIS --> <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"> <div class="space-y-1"> <span class="text-[10px] uppercase font-bold text-[#78956A] tracking-wider">Layanan Medis:</span> <h4 class="text-sm font-black text-[#46571A]" x-text="reportData?.service_name"></h4> <p class="text-[11px] text-[#46571A]/85">Pasien: <strong x-text="reportData?.patient_name"></strong></p> </div> <div class="space-y-1 sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-[#78956A]/50"> <span class="text-[10px] uppercase font-bold text-[#78956A] tracking-wider">Perawat Pengampu:</span> <h5 class="text-xs font-extrabold text-[#46571A]" x-text="reportData?.nurse_name"></h5> <p class="text-[10px] text-[#78956A]" x-text="'Diterbitkan: ' + reportData?.created_at"></p> </div> </div> <!-- 5 METRIC STAT CARDS TANDA-TANDA VITAL (TTV) --> <div class="space-y-2"> <div class="flex items-center justify-between"> <span class="text-xs font-bold text-[#46571A] uppercase tracking-wider flex items-center gap-1.5"> <span><svg class="w-4 h-4 inline-block shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 8.25c0-2.485-2.099-4.5-4.688-4.5-1.935 0-3.597 1.126-4.312 2.733-.715-1.607-2.377-2.733-4.313-2.733C5.1 3.75 3 5.765 3 8.25c0 7.22 9 12 9 12s9-4.78 9-12z" /></svg></span> <span>Pemeriksaan Tanda-Tanda Vital (TTV)</span> </span> <span class="text-[10px] text-[#78956A]">Pemeriksaan Fisik Terstandar</span> </div> <div class="grid grid-cols-2 sm:grid-cols-3 gap-3"> <!-- Tekanan Darah --> <div class="p-3.5 rounded-2xl border bg-white shadow-2xs space-y-1.5"> <span class="text-[10px] font-bold text-[#78956A] uppercase tracking-wider block">Tekanan Darah</span> <div class="flex items-baseline gap-1"> <span class="text-xl font-black text-[#46571A]" x-text="reportData?.vital_signs?.blood_pressure?.value"></span> <span class="text-[10px] font-bold text-[#78956A]" x-text="reportData?.vital_signs?.blood_pressure?.unit"></span> </div> <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border"
                                 :class="reportData?.vital_signs?.blood_pressure?.category?.bg"
                                 x-text="reportData?.vital_signs?.blood_pressure?.category?.label"></span> </div> <!-- Suhu Tubuh --> <div class="p-3.5 rounded-2xl border bg-white shadow-2xs space-y-1.5"> <span class="text-[10px] font-bold text-[#78956A] uppercase tracking-wider block">Suhu Tubuh</span> <div class="flex items-baseline gap-1"> <span class="text-xl font-black text-[#46571A]" x-text="reportData?.vital_signs?.body_temp?.value"></span> <span class="text-[10px] font-bold text-[#78956A]" x-text="reportData?.vital_signs?.body_temp?.unit"></span> </div> <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border"
                                 :class="reportData?.vital_signs?.body_temp?.category?.bg"
@@ -261,7 +358,7 @@
                                 x-text="reportData?.vital_signs?.spo2?.category?.label"></span> </div> <!-- Gula Darah Sewaktu (GDS) --> <div class="p-3.5 rounded-2xl border bg-white shadow-2xs space-y-1.5 col-span-2 sm:col-span-1"> <span class="text-[10px] font-bold text-[#78956A] uppercase tracking-wider block">Gula Darah (GDS)</span> <div class="flex items-baseline gap-1"> <span class="text-xl font-black text-[#46571A]" x-text="reportData?.vital_signs?.gds?.value"></span> <span class="text-[10px] font-bold text-[#78956A]" x-text="reportData?.vital_signs?.gds?.unit"></span> </div> <template x-if="reportData?.vital_signs?.gds?.category"> <span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border"
                                     :class="reportData?.vital_signs?.gds?.category?.bg"
                                     x-text="reportData?.vital_signs?.gds?.category?.label"></span> </template> <template x-if="!reportData?.vital_signs?.gds?.category"> <span class="text-[10px] text-[#78956A] italic">Tidak dilakukan tes</span> </template> </div> </div> </div> <!-- CATATAN ASUHAN KEPERAWATAN SOAP --> <div class="p-4 rounded-2xl bg-white border border-[#78956A]/50 space-y-1.5"> <span class="text-[11px] font-extrabold text-[#46571A] uppercase tracking-wider flex items-center gap-1.5"> <span><svg class="w-4 h-4 inline-block shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" /></svg></span> <span>Ringkasan Asuhan Keperawatan (SOAP)</span> </span> <p class="text-xs text-[#46571A] leading-relaxed whitespace-pre-line" x-text="reportData?.clinical_notes"></p> </div> <!-- EDUKASI & SARAN KELUARGA --> <div class="p-4 rounded-2xl bg-[#D1EB8F]/45 border border-[#78956A]/50 space-y-1.5"> <span class="text-[11px] font-extrabold text-[#46571A] uppercase tracking-wider flex items-center gap-1.5"> <span><svg class="w-4 h-4 inline-block shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg></span> <span>Instruksi &amp; Edukasi Keluarga Pasien</span> </span> <p class="text-xs text-[#46571A] leading-relaxed whitespace-pre-line" x-text="reportData?.family_education"></p> </div> <!-- FOTO DOKUMENTASI TINDAKAN MEDIS --> <template x-if="reportData?.photos && reportData.photos.length > 0"> <div class="space-y-2"> <span class="text-xs font-bold text-[#46571A] uppercase tracking-wider flex items-center gap-1.5"> <span></span> <span>Dokumentasi Foto Tindakan Medis</span> </span> <div class="grid grid-cols-2 sm:grid-cols-3 gap-3"> <template x-for="p in reportData.photos" :key="p.id"> <div class="rounded-xl border border-[#78956A]/50 overflow-hidden bg-[#F9F4EA] space-y-1 p-1"> <a :href="p.url" target="_blank" title="Klik untuk memperbesar"> <img :src="p.url" class="w-full h-28 object-cover rounded-lg hover:opacity-90 transition"> </a> <p class="text-[10px] text-[#78956A] truncate px-1" x-text="p.caption || 'Foto Tindakan'"></p> </div> </template> </div> </div> </template> </div> <!-- Footer E-Report --> <div class="p-4 bg-[#F9F4EA] border-t border-[#78956A]/50 flex items-center justify-between"> <span class="text-[10px] text-[#78956A]">Tercatat resmi dalam sistem rekam medis elektronik CareAtHome</span> <button type="button" @click="ereportModalOpen = false"
-                    class="px-5 py-2 rounded-xl bg-[#78956A] hover:bg-[#78956A] text-[#F9F4EA] font-bold text-xs transition"> Tutup Lembar Medis
+                    class="no-print px-5 py-2 rounded-xl bg-[#78956A] hover:bg-[#78956A] text-[#F9F4EA] font-bold text-xs transition"> Tutup Lembar Medis
                 </button> </div> </div> </div> <!-- ============================================================= --> <!-- 8.8 MODAL ULASAN & RATING INTERAKTIF PASIEN (KF-12)          --> <!-- ============================================================= --> <div x-show="reviewModalOpen" x-cloak
         class="fixed inset-0 z-50 overflow-y-auto bg-[#46571A]/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
         x-transition:enter="ease-out duration-200"
@@ -294,7 +391,148 @@
                         class="px-4 py-2.5 rounded-xl border border-[#78956A]/50 text-xs font-bold text-[#46571A]/85 hover:bg-[#F9F4EA] transition"> Batal
                     </button> <button type="submit"
                         class="px-5 py-2.5 rounded-xl bg-[#FF9ABC] hover:bg-[#D1EB8F] text-[#46571A] border border-[#78956A] font-extrabold text-xs shadow-sm transition cursor-pointer"> Kirim Ulasan &amp; Rating
-                    </button> </div> </form> </div> </div> <!-- 9. FOOTER --> <footer class="mt-auto border-t border-[#78956A]/50 bg-white py-6"> <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-xs text-[#78956A]"> CareAtHome Health-Tech Platform &copy; 2026. Platform Layanan Keperawatan On-Demand Terstandar Kemenkes RI.
+                    </button> </div> </form> </div> </div>
+
+    <!-- MODAL: PESAN PERAWATAN LANJUTAN (SAAT PERAWAT SEDANG BERTUGAS / TINDAKAN) -->
+    <div x-show="followUpModalOpen" x-cloak
+        class="fixed inset-0 z-50 overflow-y-auto bg-[#46571A]/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+        <div @click.away="if (!submittingFollowUp) followUpModalOpen = false"
+            class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-[#78956A]/50 overflow-hidden text-[#46571A] flex flex-col max-h-[92vh]">
+            <!-- Header -->
+            <div class="px-6 py-5 bg-[#78956A] text-[#F9F4EA] flex items-center justify-between shrink-0">
+                <div>
+                    <span class="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-[#FF9ABC] text-[#46571A]">Pesan Perawatan Lanjutan</span>
+                    <h3 class="text-lg font-extrabold mt-1" x-text="'Perawat: ' + (followUpParentOrder?.nurse?.name || 'Mitra Perawat')"></h3>
+                    <p class="text-[11px] text-[#F9F4EA]/90 mt-0.5" x-text="'Rujukan pesanan aktif #' + (followUpParentOrder?.order_number || '')"></p>
+                </div>
+                <button type="button" @click="followUpModalOpen = false" class="p-1.5 rounded-xl hover:bg-white/10 text-[#F9F4EA] cursor-pointer">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+
+            <!-- Body -->
+            <div class="p-6 overflow-y-auto space-y-5 grow text-xs">
+                <!-- Info Gratis Transport -->
+                <div class="p-3.5 rounded-2xl bg-[#D1EB8F]/45 border border-[#78956A]/50 flex items-start gap-2.5">
+                    <svg class="w-4 h-4 text-[#46571A] shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    <div>
+                        <strong class="font-extrabold text-[#46571A] block">Gratis Ongkos Transport (Rp 0) untuk Jadwal Hari yang Sama!</strong>
+                        <span class="text-[11px] text-[#46571A]/85">Slot jam mengikuti ketersediaan real-time perawat (prinsip <strong>siapa cepat dia dapat</strong>). Jika dijadwalkan di hari lain, ongkos transport dihitung normal.</span>
+                    </div>
+                </div>
+
+                <!-- Error / Success Alert -->
+                <div x-show="followUpError" x-cloak class="p-3.5 rounded-2xl bg-[#FF9ABC]/25 border border-[#FF9ABC] text-[#46571A] font-semibold" x-text="followUpError"></div>
+                <div x-show="followUpSuccess" x-cloak class="p-3.5 rounded-2xl bg-[#D1EB8F] border border-[#78956A] text-[#46571A] font-bold" x-text="followUpSuccess"></div>
+
+                <!-- Loading -->
+                <div x-show="loadingFollowUp" class="py-8 text-center text-[#78956A] font-semibold">
+                    Memuat daftar layanan &amp; ketersediaan jam perawat...
+                </div>
+
+                <div x-show="!loadingFollowUp" class="space-y-5">
+                    <!-- 1. Pilih Layanan (Multi-Select) -->
+                    <div class="space-y-2.5">
+                        <div class="flex items-center justify-between">
+                            <label class="font-extrabold text-[#46571A] uppercase tracking-wider text-[11px]">1. Pilih 1 atau Lebih Tindakan Tambahan *</label>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#46571A] text-[#F9F4EA] text-[10px] font-bold" x-text="followUpSelectedServices.length + ' Dipilih'"></span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-52 overflow-y-auto pr-1">
+                            <template x-for="svc in followUpServices" :key="svc.id">
+                                <button type="button" @click="toggleFollowUpService(svc)"
+                                    class="p-3 rounded-2xl border-2 text-left transition flex items-start justify-between gap-2 cursor-pointer"
+                                    :class="isFollowUpServiceSelected(svc.id) ? 'border-[#46571A] bg-[#D1EB8F]/40' : 'border-[#78956A]/40 bg-white hover:border-[#78956A]'">
+                                    <div class="min-w-0">
+                                        <span class="font-bold text-[#46571A] block leading-snug" x-text="svc.name"></span>
+                                        <span class="text-[10px] text-[#78956A] block mt-0.5" x-text="svc.estimated_duration"></span>
+                                        <span class="text-xs font-black text-[#46571A] block mt-1" x-text="svc.formatted_price"></span>
+                                    </div>
+                                    <span class="w-5 h-5 rounded-md border-2 flex items-center justify-center shrink-0 mt-0.5"
+                                        :class="isFollowUpServiceSelected(svc.id) ? 'bg-[#46571A] border-[#46571A] text-[#F9F4EA]' : 'border-[#78956A]/50 text-transparent'">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
+                                    </span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- 2. Pilih Tanggal & Slot Jam Kosong Perawat -->
+                    <div class="space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <label class="font-extrabold text-[#46571A] uppercase tracking-wider text-[11px]">2. Pilih Tanggal &amp; Jam Tersedia (WIB) *</label>
+                            <input type="date" x-model="followUpDate" :min="followUpMinDate" @change="fetchFollowUpOptions()"
+                                class="px-3 py-1.5 rounded-xl border border-[#78956A] bg-[#F9F4EA] text-xs font-bold text-[#46571A]" />
+                        </div>
+
+                        <div x-show="followUpSlots.length === 0" class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/40 text-center text-[#78956A]">
+                            Perawat tidak memiliki jadwal praktik aktif pada tanggal ini. Silakan pilih tanggal lain.
+                        </div>
+
+                        <div x-show="followUpSlots.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                            <template x-for="slot in followUpSlots" :key="slot.range">
+                                <button type="button"
+                                    :disabled="!slot.is_available"
+                                    @click="if (slot.is_available) { followUpSelectedSlot = slot.range; }"
+                                    class="p-2.5 rounded-xl border text-center transition"
+                                    :class="!slot.is_available
+                                        ? 'bg-[#F9F4EA] border-[#78956A]/30 text-[#78956A] cursor-not-allowed opacity-60'
+                                        : (followUpSelectedSlot === slot.range
+                                            ? 'bg-[#46571A] border-[#46571A] text-[#F9F4EA] font-extrabold shadow-sm cursor-pointer'
+                                            : 'bg-white border-[#78956A] text-[#46571A] hover:bg-[#D1EB8F]/50 font-bold cursor-pointer')">
+                                    <span class="block font-mono text-xs" x-text="slot.range + ' WIB'"></span>
+                                    <span class="block text-[9px] mt-0.5"
+                                        x-text="slot.is_available ? 'Tersedia' : (slot.reason || 'Sudah Dipesan')"></span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    <!-- 3. Catatan Tambahan -->
+                    <div>
+                        <label class="block font-extrabold text-[#46571A] uppercase tracking-wider text-[11px] mb-1">3. Catatan Rekomendasi Perawat / Keluhan (Opsional)</label>
+                        <textarea x-model="followUpNotes" rows="2" placeholder="Misal: Saran perawat untuk tambah terapi infus vitamin setelah perawatan luka..."
+                            class="w-full rounded-xl border-[#78956A]/60 bg-[#F9F4EA] text-xs text-[#46571A] focus:border-[#46571A] focus:ring-[#46571A]"></textarea>
+                    </div>
+
+                    <!-- Ringkasan Biaya -->
+                    <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 space-y-1.5">
+                        <div class="flex justify-between">
+                            <span class="text-[#78956A]">Total Tarif Tindakan (<span x-text="followUpSelectedServices.length"></span> layanan):</span>
+                            <strong class="text-[#46571A]" x-text="'Rp ' + Number(getFollowUpBasePrice()).toLocaleString('id-ID')"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-[#78956A]">Ongkos Transport:</span>
+                            <strong :class="isFollowUpFreeTransport() ? 'text-[#46571A]' : 'text-[#46571A]'"
+                                x-text="isFollowUpFreeTransport() ? 'Rp 0 (Gratis • Perawat di Lokasi)' : ('Rp ' + Number(getFollowUpTransportFee()).toLocaleString('id-ID'))"></strong>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-[#78956A]">Biaya Layanan Platform:</span>
+                            <strong class="text-[#46571A]">Rp 5.000</strong>
+                        </div>
+                        <div class="flex justify-between pt-2 border-t border-[#78956A]/40 text-sm font-black text-[#46571A]">
+                            <span>Total Tagihan (Escrow):</span>
+                            <span x-text="'Rp ' + Number(getFollowUpTotal()).toLocaleString('id-ID')"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="p-4 bg-[#F9F4EA] border-t border-[#78956A]/50 flex items-center justify-between gap-3 shrink-0">
+                <button type="button" @click="followUpModalOpen = false" :disabled="submittingFollowUp"
+                    class="px-4 py-2 rounded-xl border border-[#78956A]/50 bg-white text-xs font-bold text-[#46571A] hover:bg-[#F9F4EA] cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" @click="submitFollowUpOrder()"
+                    :disabled="submittingFollowUp || followUpSelectedServices.length === 0 || !followUpSelectedSlot"
+                    class="px-5 py-2.5 rounded-xl bg-[#FF9ABC] hover:bg-[#D1EB8F] text-[#46571A] border border-[#78956A] font-extrabold text-xs shadow-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    <span x-text="submittingFollowUp ? 'Memproses Pesanan...' : 'Buat Pesanan Lanjutan'"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 9. FOOTER --> <footer class="mt-auto border-t border-[#78956A]/50 bg-white py-6"> <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center text-xs text-[#78956A]"> CareAtHome Health-Tech Platform &copy; 2026. Platform Layanan Keperawatan On-Demand Terstandar Kemenkes RI.
         </div> </footer> <!-- Alpine App Logic for Orders, Escrow Payments, Tracking & Cancellation --> <script> function patientOrdersApp() {
             return {
                 activeTab: 'active',
@@ -343,6 +581,154 @@
                 selectedOrderForReview: null,
                 userRating: 5,
                 hoverRating: 0,
+
+                // Follow-Up Order State (Pesan Perawatan Lanjutan saat perawat bertugas)
+                followUpModalOpen: false,
+                followUpParentOrder: null,
+                loadingFollowUp: false,
+                submittingFollowUp: false,
+                followUpServices: [],
+                followUpSelectedServices: [],
+                followUpSlots: [],
+                followUpSelectedSlot: '',
+                followUpDate: @json(now('Asia/Jakarta')->toDateString()),
+                followUpMinDate: @json(now('Asia/Jakarta')->toDateString()),
+                followUpNotes: '',
+                followUpError: '',
+                followUpSuccess: '',
+
+                openFollowUpModal(order) {
+                    this.followUpParentOrder = order;
+                    this.followUpSelectedServices = [];
+                    this.followUpSelectedSlot = '';
+                    this.followUpNotes = '';
+                    this.followUpError = '';
+                    this.followUpSuccess = '';
+                    this.followUpDate = this.followUpMinDate;
+                    this.followUpModalOpen = true;
+                    this.fetchFollowUpOptions();
+                },
+
+                async fetchFollowUpOptions() {
+                    if (!this.followUpParentOrder?.nurse_id) return;
+                    this.loadingFollowUp = true;
+                    this.followUpError = '';
+                    this.followUpSelectedSlot = '';
+
+                    try {
+                        const url = `/api/v1/nurses/${this.followUpParentOrder.nurse_id}/follow-up-options?date=${encodeURIComponent(this.followUpDate)}`;
+                        const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+                        const json = await res.json();
+                        if (!res.ok || json.status !== 'success') {
+                            throw new Error(json.message || 'Gagal memuat jadwal perawat.');
+                        }
+                        this.followUpServices = json.data.services || [];
+                        this.followUpSlots = json.data.slots || [];
+                        const firstAvail = this.followUpSlots.find(s => s.is_available);
+                        if (firstAvail) {
+                            this.followUpSelectedSlot = firstAvail.range;
+                        }
+                    } catch (e) {
+                        this.followUpError = e.message || 'Gagal mengambil data ketersediaan perawat.';
+                    } finally {
+                        this.loadingFollowUp = false;
+                    }
+                },
+
+                isFollowUpServiceSelected(id) {
+                    return this.followUpSelectedServices.some(s => Number(s.id) === Number(id));
+                },
+
+                toggleFollowUpService(svc) {
+                    const idx = this.followUpSelectedServices.findIndex(s => Number(s.id) === Number(svc.id));
+                    if (idx >= 0) {
+                        this.followUpSelectedServices.splice(idx, 1);
+                    } else {
+                        this.followUpSelectedServices.push(svc);
+                    }
+                },
+
+                isFollowUpFreeTransport() {
+                    const parentDate = (this.followUpParentOrder?.scheduled_date || '').substring(0, 10);
+                    return parentDate && this.followUpDate === parentDate;
+                },
+
+                getFollowUpBasePrice() {
+                    return this.followUpSelectedServices.reduce((sum, s) => sum + (parseInt(s.price) || 0), 0);
+                },
+
+                getFollowUpTransportFee() {
+                    if (this.isFollowUpFreeTransport()) return 0;
+                    const dist = parseFloat(this.followUpParentOrder?.distance_km || 0.5);
+                    if (dist <= 0.5) return 3000;
+                    return Math.ceil((3000 + ((dist - 0.5) * 2500)) / 500) * 500;
+                },
+
+                getFollowUpTotal() {
+                    return this.getFollowUpBasePrice() + this.getFollowUpTransportFee() + 5000;
+                },
+
+                async submitFollowUpOrder() {
+                    if (this.submittingFollowUp) return;
+                    if (this.followUpSelectedServices.length === 0) {
+                        this.followUpError = 'Silakan pilih minimal 1 tindakan perawatan.';
+                        return;
+                    }
+                    if (!this.followUpSelectedSlot) {
+                        this.followUpError = 'Silakan pilih slot jam kerja perawat yang masih tersedia.';
+                        return;
+                    }
+
+                    this.submittingFollowUp = true;
+                    this.followUpError = '';
+                    this.followUpSuccess = '';
+
+                    try {
+                        const parent = this.followUpParentOrder;
+                        const payload = {
+                            parent_order_id: parent.id,
+                            nurse_id: parent.nurse_id,
+                            service_catalog_id: this.followUpSelectedServices[0].id,
+                            service_catalog_ids: this.followUpSelectedServices.map(s => s.id),
+                            booking_type: 'scheduled',
+                            scheduled_date: this.followUpDate,
+                            scheduled_time: this.followUpSelectedSlot,
+                            patient_name: parent.patient_name,
+                            patient_phone: parent.patient_phone,
+                            address: parent.address,
+                            latitude: parent.latitude ?? parent.patient_latitude,
+                            longitude: parent.longitude ?? parent.patient_longitude,
+                            distance_km: parent.distance_km ?? 0.5,
+                            clinical_notes: this.followUpNotes || ('Pesanan perawatan lanjutan dari #' + parent.order_number),
+                        };
+
+                        const res = await fetch('{{ route("api.orders.store") }}', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'Accept': 'application/json',
+                                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                            },
+                            body: JSON.stringify(payload),
+                        });
+
+                        const data = await res.json();
+                        if (!res.ok || data.status !== 'success') {
+                            // Refresh slot secara otomatis jika bentrok (siapa cepat dia dapat)
+                            if (res.status === 409 || res.status === 422) {
+                                this.fetchFollowUpOptions();
+                            }
+                            throw new Error(data.message || 'Gagal membuat pesanan perawatan lanjutan.');
+                        }
+
+                        this.followUpSuccess = `Pesanan lanjutan #${data.data.order_number} berhasil dibuat! Halaman akan dimuat ulang...`;
+                        setTimeout(() => window.location.reload(), 1100);
+                    } catch (e) {
+                        this.followUpError = e.message || 'Terjadi kesalahan saat memproses pesanan.';
+                    } finally {
+                        this.submittingFollowUp = false;
+                    }
+                },
 
                 async fetchAndOpenEReport(orderId) {
                     this.loadingEReport = true;

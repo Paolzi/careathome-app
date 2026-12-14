@@ -49,7 +49,7 @@ class OrderScheduleController extends Controller
         $currentUser = $this->resolveCurrentPatient();
         $userId = $currentUser?->id ?? 1;
 
-        $activeOrders = Order::with(['serviceCatalog', 'nurse.nurseProfile', 'latestPayment', 'eReport'])
+        $activeOrders = Order::with(['serviceCatalog', 'orderServices', 'nurse.nurseProfile', 'latestPayment', 'eReport'])
             ->where(function ($query) use ($userId, $currentUser) {
                 $query->where('patient_id', $userId);
                 if ($currentUser && $currentUser->name) {
@@ -61,7 +61,7 @@ class OrderScheduleController extends Controller
             ->orderBy('created_at', 'desc')
             ->get();
 
-        $pastOrders = Order::with(['serviceCatalog', 'nurse.nurseProfile', 'latestPayment', 'eReport.photos', 'review'])
+        $pastOrders = Order::with(['serviceCatalog', 'orderServices', 'nurse.nurseProfile', 'latestPayment', 'eReport.photos', 'review'])
             ->where(function ($query) use ($userId, $currentUser) {
                 $query->where('patient_id', $userId);
                 if ($currentUser && $currentUser->name) {
