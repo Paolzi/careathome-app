@@ -23,7 +23,11 @@ class OrderApiController extends Controller
     public function calculatePrice(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'service_catalog_id' => ['required', 'exists:service_catalogs,id'],
+            'service_catalog_id' => ['nullable', 'exists:service_catalogs,id'],
+            'service_catalog_ids' => ['nullable', 'array', 'min:1'],
+            'service_catalog_ids.*' => ['integer', 'exists:service_catalogs,id'],
+            'parent_order_id' => ['nullable', 'integer', 'exists:orders,id'],
+            'scheduled_date' => ['nullable', 'date'],
             'distance_km' => ['nullable', 'numeric', 'min:0', 'max:500'],
             'nurse_id' => ['nullable', 'exists:users,id'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -38,7 +42,26 @@ class OrderApiController extends Controller
             ], 422);
         }
 
-        $service = ServiceCatalog::findOrFail($request->input('service_catalog_id'));
+        $serviceIds = collect($request->input('service_catalog_ids', []))
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($serviceIds->isEmpty() && $request->filled('service_catalog_id')) {
+            $serviceIds = collect([(int) $request->input('service_catalog_id')]);
+        }
+
+        if ($serviceIds->isEmpty()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Minimal satu layanan medis harus dipilih.',
+            ], 422);
+        }
+
+        $services = ServiceCatalog::whereIn('id', $serviceIds)->get();
+        $primaryService = $services->firstOrFail();
+        $totalBasePrice = (float) $services->sum('price');
         $distanceKm = (float) $request->input('distance_km', 2.5);
 
         if ($request->filled('nurse_id') && $request->filled('latitude') && $request->filled('longitude')) {
@@ -52,17 +75,41 @@ class OrderApiController extends Controller
             }
         }
 
-        $breakdown = Order::calculatePriceBreakdown((float) $service->price, $distanceKm);
+        // Gratis transport jika pesanan lanjutan di hari yang sama dengan perawat yang sedang bertugas
+        $waiveTransport = false;
+        if ($request->filled('parent_order_id')) {
+            $parentOrder = Order::find($request->input('parent_order_id'));
+            $targetDate = $request->input('scheduled_date', Carbon::now('Asia/Jakarta')->toDateString());
+            if (
+                $parentOrder
+                && in_array($parentOrder->status, ['diterima', 'dalam_perjalanan', 'tiba', 'tindakan_berlangsung'], true)
+                && (!$request->filled('nurse_id') || (int) $parentOrder->nurse_id === (int) $request->input('nurse_id'))
+                && $parentOrder->scheduled_date
+                && $parentOrder->scheduled_date->toDateString() === $targetDate
+            ) {
+                $waiveTransport = true;
+            }
+        }
+
+        $breakdown = Order::calculatePriceBreakdown($totalBasePrice, $distanceKm, $waiveTransport);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Kalkulasi rincian biaya berhasil dihitung.',
             'data' => array_merge($breakdown, [
+                'waive_transport' => $waiveTransport,
+                'services_count' => $services->count(),
+                'services' => $services->map(fn ($s) => [
+                    'id' => $s->id,
+                    'name' => $s->name,
+                    'price' => (int) $s->price,
+                    'estimated_duration' => $s->estimated_duration,
+                ])->values(),
                 'service' => [
-                    'id' => $service->id,
-                    'name' => $service->name,
-                    'category' => $service->category,
-                    'estimated_duration' => $service->estimated_duration,
+                    'id' => $primaryService->id,
+                    'name' => $primaryService->name,
+                    'category' => $primaryService->category,
+                    'estimated_duration' => $primaryService->estimated_duration,
                 ],
             ]),
         ]);
@@ -89,7 +136,10 @@ class OrderApiController extends Controller
         }
 
         $validator = Validator::make($request->all(), [
-            'service_catalog_id' => ['required', 'exists:service_catalogs,id'],
+            'service_catalog_id' => ['nullable', 'exists:service_catalogs,id'],
+            'service_catalog_ids' => ['nullable', 'array', 'min:1'],
+            'service_catalog_ids.*' => ['integer', 'exists:service_catalogs,id'],
+            'parent_order_id' => ['nullable', 'integer', 'exists:orders,id'],
             'nurse_id' => ['nullable', 'exists:users,id'],
             'booking_type' => ['nullable', 'in:now,scheduled'],
             'scheduled_date' => ['required', 'date', 'after_or_equal:' . $nowWib->toDateString()],
@@ -103,7 +153,7 @@ class OrderApiController extends Controller
             'clinical_notes' => ['nullable', 'string', 'max:2000'],
             'medical_photo' => ['nullable', 'file', 'image', 'max:5120'],
         ], [
-            'service_catalog_id.required' => 'Layanan medis wajib dipilih.',
+            'service_catalog_id.exists' => 'Layanan medis yang dipilih tidak ditemukan.',
             'scheduled_date.required' => 'Tanggal kunjungan wajib diisi.',
             'scheduled_date.after_or_equal' => 'Tanggal kunjungan tidak boleh di masa lampau.',
             'scheduled_time.required' => 'Waktu/jam kunjungan (WIB) wajib dipilih.',
@@ -123,7 +173,34 @@ class OrderApiController extends Controller
         }
 
         $validated = $validator->validated();
-        $service = ServiceCatalog::findOrFail($validated['service_catalog_id']);
+
+        $serviceIds = collect($validated['service_catalog_ids'] ?? [])
+            ->map(fn ($id) => (int) $id)
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($serviceIds->isEmpty() && !empty($validated['service_catalog_id'])) {
+            $serviceIds = collect([(int) $validated['service_catalog_id']]);
+        }
+
+        if ($serviceIds->isEmpty()) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Minimal satu layanan medis wajib dipilih.',
+            ], 422);
+        }
+
+        $selectedServices = ServiceCatalog::whereIn('id', $serviceIds)->get();
+        $service = $selectedServices->firstOrFail();
+        $totalBasePrice = (float) $selectedServices->sum('price');
+        $serviceSummaryLabel = $selectedServices->count() > 1
+            ? ($service->name . ' (+' . ($selectedServices->count() - 1) . ' tindakan lainnya)')
+            : $service->name;
+
+        $parentOrder = !empty($validated['parent_order_id'])
+            ? Order::find((int) $validated['parent_order_id'])
+            : null;
 
         $photoPath = null;
         if ($request->hasFile('medical_photo')) {
@@ -211,10 +288,24 @@ class OrderApiController extends Controller
         }
 
         $distanceKm = max(0.1, round((float) $distanceKm, 1));
-        $breakdown = Order::calculatePriceBreakdown((float) $service->price, $distanceKm);
 
-        $estimatedTravelMinutes = max(3, (int) ceil(($distanceKm / 30.0) * 60.0));
-        if ($selectedNurseId && isset($validated['latitude']) && isset($validated['longitude'])) {
+        // Gratis transport jika pesanan lanjutan dijadwalkan di hari yang sama dengan perawat yang sedang di lokasi pasien
+        $waiveTransport = false;
+        if (
+            $parentOrder
+            && in_array($parentOrder->status, ['diterima', 'dalam_perjalanan', 'tiba', 'tindakan_berlangsung'], true)
+            && $selectedNurseId
+            && (int) $parentOrder->nurse_id === (int) $selectedNurseId
+            && $parentOrder->scheduled_date
+            && $parentOrder->scheduled_date->toDateString() === $validated['scheduled_date']
+        ) {
+            $waiveTransport = true;
+        }
+
+        $breakdown = Order::calculatePriceBreakdown($totalBasePrice, $distanceKm, $waiveTransport);
+
+        $estimatedTravelMinutes = $waiveTransport ? 0 : max(3, (int) ceil(($distanceKm / 30.0) * 60.0));
+        if (!$waiveTransport && $selectedNurseId && isset($validated['latitude']) && isset($validated['longitude'])) {
             $nurseProfile = \App\Models\NurseProfile::where('user_id', $selectedNurseId)->first();
             if ($nurseProfile && $nurseProfile->latitude !== null && $nurseProfile->longitude !== null) {
                 $routeMeta = OsrmRoutingService::getDrivingRoute(
@@ -242,43 +333,97 @@ class OrderApiController extends Controller
                 'Asia/Jakarta'
             );
 
-        $order = Order::create([
-            'order_number' => Order::generateOrderNumber(),
-            'booking_type' => $bookingType,
-            'patient_id' => $userId,
-            'service_catalog_id' => $service->id,
-            'nurse_id' => $selectedNurseId,
-            'scheduled_date' => $validated['scheduled_date'],
-            'scheduled_time' => $scheduledTimeDisplay,
-            'patient_name' => $validated['patient_name'],
-            'patient_phone' => $validated['patient_phone'],
-            'address' => $validated['address'],
-            'latitude' => $validated['latitude'] ?? null,
-            'longitude' => $validated['longitude'] ?? null,
-            'patient_latitude' => $validated['latitude'] ?? null,
-            'patient_longitude' => $validated['longitude'] ?? null,
-            'distance_km' => $breakdown['distance_km'],
-            'estimated_travel_minutes' => $estimatedTravelMinutes,
-            'estimated_arrival_at' => $estimatedArrivalAt,
-            'clinical_notes' => $validated['clinical_notes'] ?? null,
-            'medical_photo_path' => $photoPath,
-            'base_price' => $breakdown['base_price'],
-            'transport_fee' => $breakdown['transport_fee'],
-            'platform_fee' => $breakdown['platform_fee'],
-            'total_amount' => $breakdown['total_amount'],
-            'commission_amount' => $breakdown['commission_amount'],
-            'nurse_earnings' => $breakdown['nurse_earnings'],
-            'status' => $selectedNurseId ? 'diterima' : 'menunggu_konfirmasi',
-            'payment_status' => 'unpaid',
-        ]);
+        // First-Come, First-Served Atomic Lock: cegah 2 pasien memesan slot jam yang sama secara bersamaan
+        try {
+            $order = \Illuminate\Support\Facades\DB::transaction(function () use (
+                $selectedNurseId,
+                $bookingType,
+                $validated,
+                $userId,
+                $service,
+                $selectedServices,
+                $parentOrder,
+                $scheduledTimeDisplay,
+                $breakdown,
+                $estimatedTravelMinutes,
+                $estimatedArrivalAt,
+                $photoPath
+            ) {
+                if ($selectedNurseId) {
+                    // Kunci baris NurseProfile untuk serialisasi pengecekan jadwal perawat ini
+                    \App\Models\NurseProfile::where('user_id', $selectedNurseId)->lockForUpdate()->first();
+
+                    $recheck = NurseSchedule::checkAvailability(
+                        (int) $selectedNurseId,
+                        $bookingType,
+                        $validated['scheduled_date'],
+                        $validated['scheduled_time']
+                    );
+
+                    if (!$recheck['available']) {
+                        throw new \DomainException('Slot jam ini baru saja dipesan pasien lain atau tidak tersedia (' . $recheck['reason'] . '). Silakan pilih slot jam kosong berikutnya.');
+                    }
+                }
+
+                $createdOrder = Order::create([
+                    'order_number' => Order::generateOrderNumber(),
+                    'booking_type' => $bookingType,
+                    'patient_id' => $userId,
+                    'service_catalog_id' => $service->id,
+                    'nurse_id' => $selectedNurseId,
+                    'parent_order_id' => $parentOrder?->id,
+                    'scheduled_date' => $validated['scheduled_date'],
+                    'scheduled_time' => $scheduledTimeDisplay,
+                    'patient_name' => $validated['patient_name'],
+                    'patient_phone' => $validated['patient_phone'],
+                    'address' => $validated['address'],
+                    'latitude' => $validated['latitude'] ?? null,
+                    'longitude' => $validated['longitude'] ?? null,
+                    'patient_latitude' => $validated['latitude'] ?? null,
+                    'patient_longitude' => $validated['longitude'] ?? null,
+                    'distance_km' => $breakdown['distance_km'],
+                    'estimated_travel_minutes' => $estimatedTravelMinutes,
+                    'estimated_arrival_at' => $estimatedArrivalAt,
+                    'clinical_notes' => $validated['clinical_notes'] ?? null,
+                    'medical_photo_path' => $photoPath,
+                    'base_price' => $breakdown['base_price'],
+                    'transport_fee' => $breakdown['transport_fee'],
+                    'platform_fee' => $breakdown['platform_fee'],
+                    'total_amount' => $breakdown['total_amount'],
+                    'commission_amount' => $breakdown['commission_amount'],
+                    'nurse_earnings' => $breakdown['nurse_earnings'],
+                    'status' => $selectedNurseId ? 'diterima' : 'menunggu_konfirmasi',
+                    'payment_status' => 'unpaid',
+                ]);
+
+                // Simpan seluruh daftar tindakan yang dipilih ke tabel order_services
+                foreach ($selectedServices as $svcItem) {
+                    \App\Models\OrderService::create([
+                        'order_id' => $createdOrder->id,
+                        'service_catalog_id' => $svcItem->id,
+                        'service_name' => $svcItem->name,
+                        'price' => (int) $svcItem->price,
+                        'estimated_duration_minutes' => (int) ($svcItem->estimated_duration_minutes ?? 60),
+                    ]);
+                }
+
+                return $createdOrder;
+            });
+        } catch (\DomainException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+            ], 409);
+        }
 
         // Kirim notifikasi ke Perawat & Pasien
         try {
             if ($order->nurse_id && ($nurseUser = \App\Models\User::find($order->nurse_id))) {
+                $prefixTitle = $parentOrder ? 'Order Lanjutan Masuk #' : 'Order Baru Masuk #';
                 $nurseUser->notify(new \App\Notifications\SystemActivityNotification(
                     'order_received',
-                    'Order Baru Masuk #' . $order->order_number,
-                    "Pesanan {$service->name} dari pasien {$order->patient_name} pada {$order->scheduled_date->format('d M Y')} ({$order->scheduled_time}) otomatis masuk ke jadwal Anda.",
+                    $prefixTitle . $order->order_number,
+                    "Pesanan {$serviceSummaryLabel} dari pasien {$order->patient_name} pada {$order->scheduled_date->format('d M Y')} ({$order->scheduled_time}) otomatis masuk ke jadwal Anda.",
                     ['order_id' => $order->id, 'order_number' => $order->order_number, 'status' => $order->status]
                 ));
             }
@@ -287,7 +432,7 @@ class OrderApiController extends Controller
                 $patientUser->notify(new \App\Notifications\PatientOrderStatusNotification(
                     $order,
                     'diterima',
-                    "Pesanan #{$order->order_number} ({$service->name}) berhasil dibuat dan otomatis diterima oleh {$nurseName}. Silakan lakukan pembayaran Escrow."
+                    "Pesanan #{$order->order_number} ({$serviceSummaryLabel}) berhasil dibuat dan otomatis diterima oleh {$nurseName}. Silakan lakukan pembayaran Escrow."
                 ));
             }
         } catch (\Throwable $e) {
@@ -296,10 +441,13 @@ class OrderApiController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Pesanan layanan medis homecare berhasil dibuat.',
+            'message' => $parentOrder
+                ? 'Pesanan perawatan lanjutan berhasil dibuat.'
+                : 'Pesanan layanan medis homecare berhasil dibuat.',
             'data' => [
                 'id' => $order->id,
                 'order_number' => $order->order_number,
+                'parent_order_id' => $order->parent_order_id,
                 'booking_type' => $order->booking_type,
                 'status' => $order->status,
                 'status_label' => $order->status_label,
@@ -309,6 +457,9 @@ class OrderApiController extends Controller
                 'patient_phone' => $order->patient_phone,
                 'address' => $order->address,
                 'distance_km' => $order->distance_km,
+                'waive_transport' => $waiveTransport,
+                'services_count' => $selectedServices->count(),
+                'service_summary' => $serviceSummaryLabel,
                 'price_breakdown' => $breakdown,
                 'created_at' => $order->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') . ' WIB',
             ],

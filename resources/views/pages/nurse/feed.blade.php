@@ -46,7 +46,7 @@
                                 $isActPaid = ($act->payment_status === 'paid');
                             @endphp
                             <div class="p-4 rounded-2xl border {{ ($canActFeed && $isActPaid) ? 'border-[#78956A]/50 bg-[#D1EB8F]/45' : 'border-[#78956A]/50 bg-[#F9F4EA]' }} space-y-3"> <div class="flex items-center justify-between gap-2"> <span class="font-mono text-[10px] font-bold text-[#78956A]">{{ $act->order_number }}</span> <div class="flex items-center gap-1.5"> <span class="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold {{ $isActPaid ? 'bg-[#D1EB8F] text-[#46571A]' : 'bg-[#FF9ABC]/40 text-[#46571A]' }}"> {{ $isActPaid ? 'Lunas' : 'Belum Bayar' }} </span> <span class="inline-flex items-center justify-center whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#D1EB8F] text-[#78956A]"> {{ $act->status_label }}
-                                    </span> </div> </div> <div> <h5 class="font-bold text-xs text-[#46571A]">{{ $act->serviceCatalog->name ?? 'Layanan Medis' }}</h5> <p class="text-[11px] text-[#78956A]">Pasien: {{ $act->patient_name }} ({{ $act->patient_phone }})</p> <p class="text-[11px] font-semibold text-[#78956A] mt-0.5"> Jadwal: {{ $act->scheduled_date?->format('d M Y') }} • {{ str_contains($act->scheduled_time ?? '', 'WIB') ? $act->scheduled_time : ($act->scheduled_time . ' WIB') }}
+                                    </span> </div> </div> <div> <h5 class="font-bold text-xs text-[#46571A]">{{ $act->service_summary }}</h5> @if ($act->orderServices && $act->orderServices->count() > 1) <div class="flex flex-wrap gap-1 mt-1"> @foreach ($act->orderServices as $os) <span class="text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#78956A]/40 text-[#46571A] font-semibold">{{ $os->service_name }}</span> @endforeach </div> @endif <p class="text-[11px] text-[#78956A] mt-1">Pasien: {{ $act->patient_name }} ({{ $act->patient_phone }})</p> <p class="text-[11px] font-semibold text-[#78956A] mt-0.5"> Jadwal: {{ $act->scheduled_date?->format('d M Y') }} • {{ str_contains($act->scheduled_time ?? '', 'WIB') ? $act->scheduled_time : ($act->scheduled_time . ' WIB') }}
                                     </p> </div> @if (!$isActPaid)
                                     <div class="p-2.5 rounded-xl bg-[#FF9ABC]/25 border border-[#FF9ABC] text-[10px] text-[#46571A] font-semibold"> Menunggu pembayaran pasien sebelum perawatan dapat diselesaikan. </div> @endif @if (!$canActFeed)
                                     <div class="p-2.5 rounded-xl bg-[#D1EB8F]/70 border border-[#78956A] text-[10px] text-[#46571A] font-semibold"> {{ $actCheck['message'] }}
@@ -80,10 +80,10 @@
                                         <button type="button"
                                             @if($canActFeed) @click="updateOrderStatus({{ $act->id }}, 'tindakan_berlangsung')" @else disabled @endif
                                             class="w-full py-2 px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 {{ $canActFeed ? 'bg-[#FF9ABC] hover:bg-[#FF9ABC] text-[#46571A] cursor-pointer' : 'bg-[#D1EB8F]/50 text-[#78956A] cursor-not-allowed opacity-75' }}"> <span> Mulai Perawatan</span> </button> @endif
-                                    @if ($isActPaid)
-                                        <a href="{{ route('perawat.dashboard') }}" class="w-full py-2 px-3 rounded-xl bg-[#78956A] hover:bg-[#46571A] text-[#F9F4EA] font-bold text-xs transition flex items-center justify-center gap-1.5"> <span> Selesai Perawatan &amp; Isi E-Report &rarr;</span> </a>
+                                    @if ($isActPaid && $act->status === 'tindakan_berlangsung')
+                                        <button type="button" @click="openEReportModal(@js($act))" class="w-full py-2 px-3 rounded-xl bg-[#78956A] hover:bg-[#46571A] text-[#F9F4EA] font-bold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer"> <span> Selesai Perawatan &amp; Isi E-Report</span> </button>
                                     @else
-                                        <button type="button" disabled class="w-full py-2 px-3 rounded-xl bg-[#D1EB8F]/50 text-[#78956A] font-bold text-xs cursor-not-allowed opacity-75 flex items-center justify-center gap-1.5"> <span> Menunggu Pembayaran Pasien</span> </button>
+                                        <button type="button" disabled class="w-full py-2 px-3 rounded-xl bg-[#D1EB8F]/50 text-[#78956A] font-bold text-xs cursor-not-allowed opacity-75 flex items-center justify-center gap-1.5"> <span> {{ !$isActPaid ? 'Menunggu Pembayaran Pasien' : 'Mulai Perawatan Dahulu untuk Isi E-Report' }}</span> </button>
                                     @endif </div> </div> @endforeach
                     </div> </div> @endif
 
@@ -128,6 +128,107 @@
                 </div>
             </div>
         </div>
+
+        <!-- MODAL FORMULIR E-REPORT KLINIS PERAWAT (LANGSUNG DI FEED TANPA PINDAH HALAMAN) -->
+        <div x-show="ereportModalOpen" x-cloak
+            class="fixed inset-0 z-50 overflow-y-auto bg-[#46571A]/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
+            <div @click.away="ereportModalOpen = false"
+                class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-[#78956A]/50 overflow-hidden text-[#46571A] max-h-[92vh] flex flex-col">
+                <div class="px-6 py-5 bg-[#78956A] text-[#F9F4EA] flex items-center justify-between shrink-0">
+                    <div>
+                        <span class="text-[10px] uppercase tracking-wider font-extrabold text-[#D1EB8F] block">Formulir Rekam Medis Digital</span>
+                        <h3 class="text-base font-extrabold leading-tight">Input E-Report Asuhan Keperawatan</h3>
+                    </div>
+                    <button type="button" @click="ereportModalOpen = false" class="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+                    </button>
+                </div>
+                <form :action="ereportFormAction" method="POST" enctype="multipart/form-data" class="overflow-y-auto grow p-6 space-y-5">
+                    @csrf
+                    <div class="p-4 rounded-2xl bg-[#F9F4EA] border border-[#78956A]/50 space-y-2 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="uppercase font-extrabold text-[#78956A] tracking-wider">Target Tindakan Medis</span>
+                            <span class="font-mono font-bold text-[#46571A]" x-text="activeOrderForReport?.order_number"></span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                            <div>
+                                <span class="text-[#78956A] block text-[11px]">Pasien:</span>
+                                <strong class="text-[#46571A] text-sm" x-text="activeOrderForReport?.patient_name"></strong>
+                                <span class="text-[#78956A] block text-[11px]" x-text="'Telp: ' + (activeOrderForReport?.patient_phone || '-')"></span>
+                            </div>
+                            <div>
+                                <span class="text-[#78956A] block text-[11px]">Layanan:</span>
+                                <strong class="text-[#46571A]" x-text="(activeOrderForReport?.order_services && activeOrderForReport.order_services.length > 1) ? activeOrderForReport.order_services.map(s => s.service_name).join(', ') : (activeOrderForReport?.service_catalog?.name || 'Layanan Medis')"></strong>
+                                <span class="text-[#78956A] block text-[11px]" x-text="(activeOrderForReport?.scheduled_date || '') + ' • ' + (activeOrderForReport?.scheduled_time || '')"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <div class="flex items-center justify-between border-b border-[#78956A]/50 pb-2">
+                            <h4 class="text-xs font-bold text-[#46571A] uppercase tracking-wider">① Pengukuran Tanda-Tanda Vital (TTV)</h4>
+                            <span class="text-[10px] text-[#46571A] font-semibold">*Wajib Diisi</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs font-bold text-[#46571A] mb-1">Tekanan Darah Sistolik (mmHg)</label>
+                                <input type="number" name="systolic" min="50" max="300" required value="120" class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#46571A] mb-1">Tekanan Darah Diastolik (mmHg)</label>
+                                <input type="number" name="diastolic" min="30" max="200" required value="80" class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#46571A] mb-1">Suhu Tubuh (°C)</label>
+                                <input type="number" step="0.1" name="body_temp" min="30" max="45" required value="36.5" class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#46571A] mb-1">Denyut Nadi (bpm)</label>
+                                <input type="number" name="pulse_rate" min="30" max="250" required value="82" class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#46571A] mb-1">Saturasi Oksigen SpO2 (%)</label>
+                                <input type="number" name="spo2" min="50" max="100" required value="98" class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#46571A] mb-1">Gula Darah Sewaktu (Opsional, mg/dL)</label>
+                                <input type="number" name="gds" min="20" max="800" placeholder="Mis. 110" class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-bold text-[#46571A] uppercase tracking-wider border-b border-[#78956A]/50 pb-2">② Catatan Asuhan &amp; Edukasi Pasien</h4>
+                        <div>
+                            <label class="block text-xs font-bold text-[#46571A] mb-1">Ringkasan Catatan Klinis (SOAP) *</label>
+                            <textarea name="clinical_notes" rows="3" required placeholder="Tuliskan tindakan medis yang diberikan, respons pasien, dan kondisi terkini..." class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-[#46571A] mb-1">Instruksi &amp; Edukasi Keluarga (Opsional)</label>
+                            <textarea name="family_education" rows="2" placeholder="Edukasi jadwal obat, perawatan mandiri, atau saran perawatan lanjutan..." class="w-full text-xs rounded-xl border-[#78956A]/50 focus:border-[#78956A] focus:ring-[#78956A]"></textarea>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <h4 class="text-xs font-bold text-[#46571A] uppercase tracking-wider border-b border-[#78956A]/50 pb-2">③ Foto Dokumentasi Tindakan (Opsional, Maks. 5 Foto)</h4>
+                        <input type="file" name="photos[]" multiple accept="image/*" @change="handleFeedPhotoUpload($event)" class="w-full text-xs text-[#78956A] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D1EB8F]/45 file:text-[#46571A] hover:file:bg-[#D1EB8F] cursor-pointer">
+                        <div x-show="photoPreviews.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2">
+                            <template x-for="(preview, idx) in photoPreviews" :key="idx">
+                                <div class="rounded-xl border border-[#78956A]/50 overflow-hidden bg-[#F9F4EA] p-1 space-y-1">
+                                    <img :src="preview.url" class="w-full h-20 object-cover rounded-lg">
+                                    <input type="text" :name="'captions[' + idx + ']'" placeholder="Keterangan foto" class="w-full text-[10px] py-1 px-1.5 rounded border border-[#78956A]/50">
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-3 pt-4 border-t border-[#78956A]/50">
+                        <button type="button" @click="ereportModalOpen = false" class="px-4 py-2 rounded-xl border border-[#78956A]/50 text-[#46571A] hover:bg-[#F9F4EA] text-xs font-bold transition cursor-pointer">Batal</button>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#78956A] hover:bg-[#46571A] text-[#F9F4EA] font-extrabold text-xs shadow-sm transition cursor-pointer">Simpan E-Report &amp; Selesaikan Layanan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
         </div> <!-- Alpine.js Feed Logic --> <script> function nurseFeedApp() {
             return {
                 toastMessage: '',
@@ -139,6 +240,32 @@
                 routeMap: null,
                 routeDistanceKm: '-',
                 routeDurationMin: '-',
+                ereportModalOpen: false,
+                activeOrderForReport: null,
+                ereportFormAction: '',
+                photoPreviews: [],
+
+                openEReportModal(order) {
+                    if (!order || order.payment_status !== 'paid') {
+                        this.toastType = 'error';
+                        this.toastMessage = 'Pesanan ini belum dibayar oleh pasien.';
+                        return;
+                    }
+                    if (order.status !== 'tindakan_berlangsung') {
+                        this.toastType = 'error';
+                        this.toastMessage = 'Selesaikan tahapan Mulai Perjalanan → Sampai di Lokasi → Mulai Perawatan terlebih dahulu.';
+                        return;
+                    }
+                    this.activeOrderForReport = order;
+                    this.ereportFormAction = '/perawat/orders/' + order.id + '/ereport';
+                    this.photoPreviews = [];
+                    this.ereportModalOpen = true;
+                },
+
+                handleFeedPhotoUpload(event) {
+                    const files = Array.from(event.target.files || []).slice(0, 5);
+                    this.photoPreviews = files.map(f => ({ url: URL.createObjectURL(f), name: f.name }));
+                },
 
                 openRouteModal(order) {
                     this.routeOrder = order;

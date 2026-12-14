@@ -82,7 +82,7 @@ class NurseOrderFeedController extends Controller
         });
 
         // Pesanan aktif yang sedang ditangani perawat saat ini
-        $activeOrders = Order::with(['serviceCatalog', 'patient', 'latestPayment', 'eReport'])
+        $activeOrders = Order::with(['serviceCatalog', 'orderServices', 'patient', 'latestPayment', 'eReport'])
             ->where('nurse_id', $user->id)
             ->whereIn('status', ['diterima', 'dalam_perjalanan', 'tiba', 'tindakan_berlangsung'])
             ->latest()
@@ -325,6 +325,20 @@ class NurseOrderFeedController extends Controller
             return response()->json(['status' => 'error', 'message' => 'Status tidak valid.'], 422);
         }
 
+        // Validasi urutan tahapan kunjungan agar perawat tidak bisa melompati tahap (Mulai Perjalanan -> Tiba -> Mulai Perawatan)
+        $allowedNextMap = [
+            'diterima' => ['dalam_perjalanan'],
+            'dalam_perjalanan' => ['tiba'],
+            'tiba' => ['tindakan_berlangsung'],
+            'tindakan_berlangsung' => [],
+        ];
+        if (isset($allowedNextMap[$order->status]) && !in_array($status, $allowedNextMap[$order->status], true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tahapan kunjungan harus dilakukan secara berurutan (Mulai Perjalanan → Sampai di Lokasi → Mulai Perawatan).',
+            ], 422);
+        }
+
         // Validasi 30 menit sebelum jam perawatan dimulai (WIB) untuk aksi perjalanan/perawatan
         if (in_array($status, ['dalam_perjalanan', 'tiba', 'tindakan_berlangsung'])) {
             $actionCheck = $order->canNursePerformAction();
@@ -374,10 +388,13 @@ class NurseOrderFeedController extends Controller
         /** @var User|null $patientUser */
         $patientUser = $order->patient;
         if ($patientUser) {
+            $unpaidReminder = ($order->payment_status !== 'paid' && in_array($status, ['dalam_perjalanan', 'tiba', 'tindakan_berlangsung'], true))
+                ? ' PERINGATAN: Pembayaran Escrow Anda belum lunas — segera selesaikan pembayaran agar perawat dapat menerbitkan E-Report setelah tindakan selesai.'
+                : '';
             $patientUser->notify(new PatientOrderStatusNotification(
                 $order,
                 $status,
-                "Status pesanan #{$order->order_number} diperbarui menjadi: {$order->status_label} oleh perawat {$user->name}."
+                "Status pesanan #{$order->order_number} diperbarui menjadi: {$order->status_label} oleh perawat {$user->name}.{$unpaidReminder}"
             ));
         }
 

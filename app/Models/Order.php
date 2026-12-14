@@ -43,6 +43,7 @@ class Order extends Model
         'patient_id',
         'service_catalog_id',
         'nurse_id',
+        'parent_order_id',
         'scheduled_date',
         'scheduled_time',
         'patient_name',
@@ -122,6 +123,48 @@ class Order extends Model
     }
 
     /**
+     * Relasi ke daftar layanan medis dalam 1 pesanan (multi-layanan).
+     */
+    public function orderServices()
+    {
+        return $this->hasMany(OrderService::class, 'order_id');
+    }
+
+    /**
+     * Relasi ke pesanan induk (jika ini pesanan perawatan lanjutan).
+     */
+    public function parentOrder(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'parent_order_id');
+    }
+
+    /**
+     * Relasi ke pesanan-pesanan lanjutan dari pesanan ini.
+     */
+    public function followUpOrders()
+    {
+        return $this->hasMany(Order::class, 'parent_order_id');
+    }
+
+    /**
+     * Nama ringkas seluruh tindakan medis pada pesanan ini.
+     */
+    public function getServiceSummaryAttribute(): string
+    {
+        if ($this->relationLoaded('orderServices') && $this->orderServices->count() > 1) {
+            $first = $this->orderServices->first()->service_name;
+            $extra = $this->orderServices->count() - 1;
+            return "{$first} (+{$extra} tindakan lainnya)";
+        }
+
+        if ($this->relationLoaded('orderServices') && $this->orderServices->count() === 1) {
+            return $this->orderServices->first()->service_name;
+        }
+
+        return $this->serviceCatalog?->name ?? 'Tindakan Keperawatan';
+    }
+
+    /**
      * Relasi ke riwayat pembayaran & transaksi gateway escrow.
      */
     public function payments()
@@ -163,13 +206,14 @@ class Order extends Model
      * - Komisi Platform: 15% dari Base Price
      * - Porsi Perawat: 85% Base Price + 100% Transport Fee
      */
-    public static function calculatePriceBreakdown(float $basePrice, float $distanceKm = 0.0): array
+    public static function calculatePriceBreakdown(float $basePrice, float $distanceKm = 0.0, bool $waiveTransport = false): array
     {
         $distance = max(0.0, round($distanceKm, 2));
         $basePriceInt = (int) round($basePrice);
 
-        // Kalkulasi ongkos transport realistis per jarak (mulai Rp 3.000 untuk <= 0.5 km, lalu Rp 2.500/km dibulatkan ke Rp 500)
-        if ($distance <= 0.5) {
+        if ($waiveTransport) {
+            $transportFee = 0;
+        } elseif ($distance <= 0.5) {
             $transportFee = 3000;
         } else {
             $extraKm = $distance - 0.5;

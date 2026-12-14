@@ -41,6 +41,15 @@ class NurseEReportController extends Controller
             return redirect()->route('perawat.dashboard')->with('error', $unpaidMsg);
         }
 
+        // WAJIB: Perawat harus sudah berada di tahap 'tindakan_berlangsung' sebelum mengisi E-Report & menyelesaikan pesanan
+        if (!$order->eReport && $order->status !== 'tindakan_berlangsung' && !$user->hasRole('admin')) {
+            $stageMsg = 'Perawat hanya dapat mengisi E-Report dan menyelesaikan perawatan setelah menekan tahapan Mulai Perjalanan → Sampai di Lokasi → Mulai Perawatan.';
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => $stageMsg], 422);
+            }
+            return redirect()->route('perawat.dashboard')->with('error', $stageMsg);
+        }
+
         $order->load(['patient', 'serviceCatalog', 'eReport.photos']);
 
         if ($request->wantsJson()) {
@@ -85,6 +94,15 @@ class NurseEReportController extends Controller
                 return response()->json(['status' => 'error', 'message' => $unpaidMsg], 422);
             }
             return back()->with('error', $unpaidMsg);
+        }
+
+        // WAJIB: Perawat harus sudah berada di tahap 'tindakan_berlangsung' agar tidak bisa langsung selesai tanpa melalui perjalanan & tiba
+        if ($order->status !== 'tindakan_berlangsung' && !$user->hasRole('admin')) {
+            $stageMsg = 'Tidak dapat menyelesaikan perawatan sekarang. Pastikan Anda telah menekan tahapan Mulai Perjalanan → Sampai di Lokasi → Mulai Perawatan terlebih dahulu.';
+            if ($request->wantsJson()) {
+                return response()->json(['status' => 'error', 'message' => $stageMsg], 422);
+            }
+            return back()->with('error', $stageMsg);
         }
 
         // Validasi waktu aksi perawat (maksimal 30 menit sebelum jadwal perawatan dimulai dalam WIB)
@@ -292,7 +310,7 @@ class NurseEReportController extends Controller
                 ]);
             }
 
-            return redirect()->route('perawat.dashboard')->with('status', 'E-Report klinis berhasil disimpan. Pesanan dinyatakan selesai dan saldo pendapatan telah berhasil masuk ke dompet Anda.');
+            return back()->with('status', 'E-Report klinis berhasil disimpan. Pesanan dinyatakan selesai dan saldo pendapatan telah berhasil masuk ke dompet Anda.');
         } catch (\Throwable $e) {
             return back()->with('error', 'Gagal memproses E-Report: ' . $e->getMessage())->withInput();
         }
