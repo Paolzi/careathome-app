@@ -501,6 +501,78 @@ class NurseSchedule extends Model
     }
 
     /**
+     * Cek apakah pasien pada pesanan induk ($parentOrder) dapat melakukan "Pesan Sekarang (Langsung di Kunjungan Ini)".
+     * Syarat ketat:
+     * 1. Pesanan induk aktif hari ini & milik perawat tersebut.
+     * 2. TIDAK ADA pesanan aktif dari pasien lain pada jam saat ini maupun jam selanjutnya di hari yang sama
+     *    (agar tidak bentrok dengan antrean pasien lain yang sudah lebih dulu memesan).
+     *
+     * @return array{available: bool, reason: string|null, conflict_time: string|null}
+     */
+    public static function checkFollowUpNowAvailability(int $nurseId, Order $parentOrder): array
+    {
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $todayStr = $nowWib->toDateString();
+        $nowMinutes = ((int) $nowWib->format('H') * 60) + (int) $nowWib->format('i');
+
+        if ((int) $parentOrder->nurse_id !== $nurseId) {
+            return [
+                'available' => false,
+                'reason' => 'Pesanan induk tidak ditugaskan kepada perawat ini.',
+                'conflict_time' => null,
+            ];
+        }
+
+        if (!in_array($parentOrder->status, ['diterima', 'dalam_perjalanan', 'tiba', 'tindakan_berlangsung'], true)) {
+            return [
+                'available' => false,
+                'reason' => 'Pesanan utama sudah tidak aktif. Silakan buat pesanan baru dari katalog.',
+                'conflict_time' => null,
+            ];
+        }
+
+        $parentDateStr = $parentOrder->scheduled_date?->toDateString();
+        if ($parentDateStr !== $todayStr) {
+            return [
+                'available' => false,
+                'reason' => 'Pesan Sekarang hanya berlaku untuk kunjungan yang berlangsung hari ini. Silakan pilih Pesan Untuk Nanti.',
+                'conflict_time' => null,
+            ];
+        }
+
+        $rootOrderId = (int) ($parentOrder->parent_order_id ?: $parentOrder->id);
+        $activeOrdersToday = self::getActiveOrdersOnDate($nurseId, $todayStr);
+
+        foreach ($activeOrdersToday as $ord) {
+            // Abaikan pesanan induk maupun pesanan lanjutan dari rangkaian kunjungan yang sama
+            $isSameVisitChain = ((int) $ord->id === (int) $parentOrder->id)
+                || ((int) $ord->id === $rootOrderId)
+                || ((int) ($ord->parent_order_id ?? 0) === $rootOrderId)
+                || ((int) ($ord->parent_order_id ?? 0) === (int) $parentOrder->id);
+
+            if ($isSameVisitChain) {
+                continue;
+            }
+
+            $ordMin = self::parseHourMinuteToMinutes((string) $ord->scheduled_time);
+            // Jika ada pesanan pasien lain pada jam saat ini atau jam selanjutnya hari ini, blokir Pesan Sekarang
+            if ($ordMin === null || $ordMin >= ($nowMinutes - self::SLOT_DURATION_MINUTES)) {
+                return [
+                    'available' => false,
+                    'reason' => "Sudah ada pesanan pasien lain pada jam selanjutnya ({$ord->scheduled_time}) hari ini. Silakan gunakan Pesan Untuk Nanti dan pilih jam/tanggal yang tersedia.",
+                    'conflict_time' => $ord->scheduled_time,
+                ];
+            }
+        }
+
+        return [
+            'available' => true,
+            'reason' => null,
+            'conflict_time' => null,
+        ];
+    }
+
+    /**
      * Ekstrak jam mulai (format HH:MM) dari string scheduled_time (misal "08:00 - 10:00 WIB" -> "08:00").
      */
     public static function extractStartTime(?string $scheduledTime, ?Carbon $fallbackNow = null): string
